@@ -122,3 +122,25 @@ export const getSignedPdfUrl = (publicId: string) => {
 
     return signature
 }
+/** Only server-generated Cloudinary URLs may be fetched for PDF embedding. */
+export async function loadReportPhoto(publicId: string): Promise<Buffer> {
+    if (!/^[a-zA-Z0-9_./-]+$/.test(publicId) || publicId.split('/').includes('..')) throw new Error('Invalid image reference');
+    const url = cloudinary.url(publicId, { secure: true, sign_url: true, resource_type: 'image', transformation: [{ width: 1200, crop: 'limit', quality: 75, fetch_format: 'jpg' }] });
+    const parsed = new URL(url);
+    if (parsed.origin !== 'https://res.cloudinary.com' || !parsed.pathname.startsWith(`/${appConfig.cloud_name}/`)) throw new Error('Unexpected media origin');
+    const response = await fetch(url, { signal: AbortSignal.timeout(12_000), redirect: 'error' });
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error('Image unavailable');
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('Empty image response');
+    const chunks: Buffer[] = [];
+    let size = 0;
+    try {
+        while (true) {
+            const item = await reader.read(); if (item.done) break;
+            size += item.value.length;
+            if (size > 4 * 1024 * 1024) { await reader.cancel(); throw new Error('Image exceeds PDF size limit'); }
+            chunks.push(Buffer.from(item.value));
+        }
+    } finally { reader.releaseLock(); }
+    return Buffer.concat(chunks);
+}

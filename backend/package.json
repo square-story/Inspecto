@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "jest --passWithNoTests",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --passWithNoTests",
     "dev": "nodemon --exec ts-node ./src/server.ts",
     "start": "npm run build && node ./dist/server.js",
     "build": "tsc",

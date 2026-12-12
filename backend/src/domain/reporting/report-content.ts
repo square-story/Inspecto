@@ -43,7 +43,7 @@ export const reportContentSchema = z.object({
     }).strict()).max(30),
     photos: z.array(z.object({
         id,
-        publicId: z.string().trim().min(1).max(500),
+        publicId: z.string().trim().min(1).max(500).regex(/^[a-zA-Z0-9_./-]+$/).refine(value => !value.split('/').includes('..'), 'Invalid image reference'),
         caption: z.string().trim().max(500).optional(),
         location: z.string().trim().max(200).optional(),
         category: z.enum(['overview', 'defect', 'measurement', 'dashboard', 'document']).optional(),

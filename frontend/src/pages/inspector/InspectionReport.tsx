@@ -1,3 +1,5 @@
+import { ReportDocument } from '@/components/reports/ReportDocument';
+import { ReportStatus } from '@/features/inspection/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FormProvider, useFieldArray, useForm } from 'react-hook-form';
@@ -111,7 +113,7 @@ export default function InspectionReportPage() {
                 <ReportTextField name="recommendations" label="Overall recommendations" multiline />
             </fieldset>
             {issues.length > 0 && <div role="alert"><h2>Before submitting</h2><ul className="list-disc pl-5">{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div>}
-            {reviewing && <Card><CardHeader><CardTitle>Ready to submit</CardTitle></CardHeader><CardContent><p>{form.getValues('content.sections').length} sections and {form.getValues('content.photos').length} photos. Submitted reports cannot be edited.</p></CardContent><CardFooter className="flex gap-3"><Button type="button" disabled={saving || pendingUploads || conflict} onClick={() => void form.handleSubmit(values => { const missing = completionIssues(values); if (missing.length) { setIssues(missing); setReviewing(false); } else void save(values, false); })()}>Confirm submission</Button><Button type="button" variant="outline" onClick={() => setReviewing(false)}>Continue editing</Button></CardFooter></Card>}
+            {reviewing && <Card><CardHeader><CardTitle>Ready to submit</CardTitle></CardHeader><CardContent><ReportDocument report={{ ...form.getValues(), status: ReportStatus.DRAFT, version: version.current }} /><p>{form.getValues('content.sections').length} sections and {form.getValues('content.photos').length} photos. Submitted reports cannot be edited.</p></CardContent><CardFooter className="flex gap-3"><Button type="button" disabled={saving || pendingUploads || conflict} onClick={() => void form.handleSubmit(values => { const missing = completionIssues(values); if (missing.length) { setIssues(missing); setReviewing(false); } else void save(values, false); })()}>Confirm submission</Button><Button type="button" variant="outline" onClick={() => setReviewing(false)}>Continue editing</Button></CardFooter></Card>}
             <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" disabled={readOnly || saving || pendingUploads || conflict} onClick={() => void form.handleSubmit(values => save(values, true), () => setIssues(['Complete the highlighted fields to save this draft.']))()}>Save draft</Button><Button type="submit" disabled={readOnly || saving || pendingUploads || conflict}>Review report</Button></div>
         </form></FormProvider>
     </div>;

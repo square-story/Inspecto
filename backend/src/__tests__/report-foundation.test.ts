@@ -44,7 +44,7 @@ describe('report foundation', () => {
         const next = prepareReportWrite(legacy, true, existing);
         expect(next.content).toEqual(existing.content);
         expect(next.formatVersion).toBe(2);
-        expect(() => prepareReportWrite(legacy, false, existing)).toThrow('updated report viewers');
+        expect(prepareReportWrite(legacy, false, existing).content).toEqual(existing.content);
     });
     it('blocks downgrades, unknown formats, and client lifecycle fields', () => {
         const existing = prepareReportWrite({ content: content() }, true);

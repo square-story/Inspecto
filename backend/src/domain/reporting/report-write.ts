@@ -42,14 +42,19 @@ export function prepareReportWrite(input: unknown, isDraft: boolean, existing?: 
     if (formatVersion === 2 && !content) {
         throw new ServiceError('Format 2 requires content', 'reportData.content');
     }
-    // Rollout gate: richer evidence must not be silently omitted by the current PDF/view.
-    if (!isDraft && formatVersion === 2) {
-        throw new ServiceError('Structured reports can be saved as drafts; publishing requires the updated report viewers', 'reportData.content');
-    }
     if (!isDraft) {
-        const complete = legacyFields.safeParse(data);
-        if (!complete.success || !data.mileage?.trim() || !Number.isFinite(Number(data.mileage)) || Number(data.mileage) <= 0 || !data.photos?.length) {
-            throw new ServiceError('Complete all report fields and attach at least one photo before submission', 'reportData');
+        if (formatVersion === 2) {
+            if (!data.mileage?.trim() || !Number.isFinite(Number(data.mileage)) || Number(data.mileage) <= 0 || !data.fuelLevel || data.passedInspection === undefined) {
+                throw new ServiceError('Record mileage, fuel level, and the inspection outcome before submission', 'reportData');
+            }
+            if (!content?.photos.length || !content.sections.length || content.sections.some(section => !section.findings.length || section.findings.some(finding => finding.outcome === 'pending'))) {
+                throw new ServiceError('Complete every assessment and attach photo evidence before submission', 'reportData.content');
+            }
+        } else {
+            const complete = legacyFields.safeParse(data);
+            if (!complete.success || !data.mileage?.trim() || !Number.isFinite(Number(data.mileage)) || Number(data.mileage) <= 0 || !data.photos?.length) {
+                throw new ServiceError('Complete all report fields and attach at least one photo before submission', 'reportData');
+            }
         }
     }
     return {

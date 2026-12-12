@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useSignedImage } from '@/hooks/useSignedImage';
+import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
 import type { ReportFormValues } from '@/features/inspection/report-form';
 import { ReportTextField, ReportSelect } from './ReportFields';
 
@@ -22,12 +22,6 @@ async function compressPhoto(file: File): Promise<Blob> {
         context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Image processing failed')), 'image/jpeg', 0.9));
     } finally { bitmap.close(); }
-}
-export function ReportPhotoImage({ publicId, caption }: { publicId: string; caption?: string }) {
-    const { imageUrl, isLoading, error } = useSignedImage(publicId);
-    if (isLoading) return <p role="status">Loading photo…</p>;
-    if (error || !imageUrl) return <p>Photo unavailable</p>;
-    return <a href={imageUrl} target="_blank" rel="noreferrer"><img src={imageUrl} alt={caption || 'Inspection evidence'} loading="lazy" className="max-h-80 w-full object-contain" /></a>;
 }
 export function ReportEvidenceEditor({ onPendingChange }: { onPendingChange: (pending: boolean) => void }) {
     const { control, getValues, setValue } = useFormContext<ReportFormValues>();

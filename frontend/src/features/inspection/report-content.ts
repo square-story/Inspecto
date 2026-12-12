@@ -40,3 +40,16 @@ export interface ReportContent {
     sections: ReportSection[];
     photos: ReportPhoto[];
 }
+
+/** Read-only legacy projection; never infers severity or evidence associations. */
+export function projectReport(report: import('./types').IInspectionReport): ReportContent {
+    if (report.content) return report.content;
+    const components = [
+        ['exteriorCondition', 'Exterior'], ['interiorCondition', 'Interior'], ['engineCondition', 'Engine'],
+        ['tiresCondition', 'Tires'], ['lightsCondition', 'Lights'], ['brakesCondition', 'Brakes'], ['suspensionCondition', 'Suspension'],
+    ] as const;
+    return {
+        sections: components.flatMap(([key, title]) => report[key] ? [{ id: `legacy-section-${key}`, title, findings: [{ id: `legacy-finding-${key}`, title, outcome: 'assessed' as const, condition: report[key], measurements: [], photoIds: [] }] }] : []),
+        photos: (report.photos ?? []).map((publicId, index) => ({ id: `legacy-photo-${index}`, publicId })),
+    };
+}
