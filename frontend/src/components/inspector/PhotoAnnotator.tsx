@@ -139,7 +139,7 @@ export function PhotoAnnotator({
             <canvas
                 ref={canvas}
                 aria-label="Photo annotation canvas; use the caption field as a text alternative"
-                className="w-full touch-none border"
+                className="max-h-96 max-w-full touch-none border"
                 onPointerDown={(event) => {
                     if (!ready || busy) return;
                     start.current = position(event);

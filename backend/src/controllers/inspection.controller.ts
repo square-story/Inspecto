@@ -252,7 +252,7 @@ export class InspectionController implements IInspectionController {
 
     reportHistory = async (req: Request, res: Response): Promise<void> => {
         try {
-            const revisions = await this._reportService.history(req.params.inspectionId, req.user?.userId ?? '', req.user?.role ?? '');
+            const revisions = await this._reportService.history(req.params.inspectionId, req.user?.userId ?? '', req.user?.role ?? '', Number(req.query.page ?? 1), Number(req.query.limit ?? 10));
             res.status(HTTP_STATUS.OK).json({ success: true, revisions });
         } catch (error) {
             res.status(error instanceof ServiceError ? error.statusCode : 500).json({ success: false, message: error instanceof ServiceError ? error.message : 'Unable to load report history' });

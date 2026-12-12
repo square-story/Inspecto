@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import appConfig from "../config/app.config";
 import { PaymentStatus } from "../models/payment.model";
-import mongoose, { ObjectId, Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { InspectionStatus } from "../models/inspection.model";
 import { IPaymentService } from "../core/interfaces/services/payment.service.interface";
 import { inject, injectable } from "inversify";
@@ -11,11 +11,7 @@ import { IInspectionRepository } from "../core/interfaces/repositories/inspectio
 import { IInspectionService } from "../core/interfaces/services/inspection.service.interface";
 import { ServiceError } from "../core/errors/service.error";
 import { IWalletRepository } from "../core/interfaces/repositories/wallet.repository.interface";
-import { TransactionStatus, TransactionType, WalletOwnerType } from "../models/wallet.model";
-import { INotificationService } from "../core/interfaces/services/notification.service.interface";
-import { NotificationType } from "../models/notification.model";
 import { IInspector } from "../models/inspector.model";
-import { IUsers } from "../models/user.model";
 import { IInspectionTypeRepository } from "../core/interfaces/repositories/inspection-type.repository.interface";
 
 export const stripe = new Stripe(appConfig.stripSecret, {
@@ -31,7 +27,6 @@ export class PaymentService implements IPaymentService {
         @inject(TYPES.InspectionRepository) private _inspectionRepository: IInspectionRepository,
         @inject(TYPES.WalletRepository) private _walletRepository: IWalletRepository,
         @inject(TYPES.InspectionService) private _inspectionService: IInspectionService,
-        @inject(TYPES.NotificationService) private _notificationService: INotificationService,
         @inject(TYPES.InspectionTypeRepository) private _inspectionTypeRepository: IInspectionTypeRepository,
     ) {
     }
@@ -246,6 +241,7 @@ export class PaymentService implements IPaymentService {
             const platformFee = inspectionType.platformFee;
             const totalAmount = inspectionType.price + platformFee;
             const inspectorAmount = totalAmount - platformFee;
+            if (!Number.isFinite(platformFee) || !Number.isFinite(inspectorAmount) || platformFee < 0 || inspectorAmount < 0) throw new ServiceError('Invalid inspection payout amounts');
 
             await this._walletRepository.settleInspectionEarnings(
                 inspectionId, String((inspection.inspector as unknown as IInspector)._id), inspectorAmount, platformFee

@@ -21,19 +21,19 @@ export class InspectionRepository extends BaseRepository<IInspectionDocument> im
   }
   async beginReportRevision(id: string, inspectorId: string, expectedVersion: number, reason: string): Promise<IInspectionDocument | null> {
     return this.model.db.transaction(async session => {
-      const inspection = await this.model.findOne({ _id: id, inspector: inspectorId, status: InspectionStatus.COMPLETED, 'report.status': 'completed', 'report.version': expectedVersion }).session(session);
+      const inspection = await this.model.findOne({ _id: id, inspector: inspectorId, status: InspectionStatus.COMPLETED, 'report.status': 'completed', ...(expectedVersion === 0 ? { $or: [{ 'report.version': 0 }, { 'report.version': { $exists: false } }] } : { 'report.version': expectedVersion }) }).session(session);
       if (!inspection?.report) return null;
       const previous = inspection.toObject().report!;
       await ReportRevision.create([{ inspection: inspection._id, version: previous.version, report: previous, reason, createdBy: inspectorId }], { session });
       const { reportPdfUrl: _pdf, submittedAt: _submitted, ...draft } = previous;
-      return this.model.findOneAndUpdate({ _id: id, 'report.status': 'completed', 'report.version': expectedVersion }, {
+      return this.model.findOneAndUpdate({ _id: id, 'report.status': 'completed' }, {
         $set: { publishedReport: previous, payoutSettled: true, report: { ...draft, status: 'draft', pdfStatus: 'pending', version: expectedVersion + 1 } },
       }, { new: true, session }).exec();
     });
   }
 
-  async listReportRevisions(id: string): Promise<IReportRevision[]> {
-    return ReportRevision.find({ inspection: id }).sort({ version: -1 }).lean().exec();
+  async listReportRevisions(id: string, page = 1, limit = 10): Promise<IReportRevision[]> {
+    return ReportRevision.find({ inspection: id }).sort({ version: -1 }).skip((page - 1) * limit).limit(limit).lean().exec();
   }
 
   async saveReport(id: string, inspectorId: string, expectedVersion: number, report: IInspectionReport): Promise<IInspectionDocument | null> {
@@ -41,7 +41,7 @@ export class InspectionRepository extends BaseRepository<IInspectionDocument> im
       _id: id,
       inspector: inspectorId,
       status: { $in: [InspectionStatus.CONFIRMED, InspectionStatus.COMPLETED] },
-      'report.status': { $ne: 'completed' },
+      $or: [{ 'report.status': { $ne: 'completed' } }, { status: InspectionStatus.CONFIRMED, 'report.reportPdfUrl': { $in: [null, ''] } }],
       $and: [
         expectedVersion === 0 ? { $or: [{ 'report.version': 0 }, { 'report.version': { $exists: false } }] } : { 'report.version': expectedVersion },
         { $or: [{ 'report.pdfStatus': { $ne: 'generating' } }, { 'report.processingStartedAt': { $lt: new Date(Date.now() - 10 * 60_000) } }] },

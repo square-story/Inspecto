@@ -7,8 +7,10 @@ export interface DamageMarker {
 export function ReportDamageMap({
     markers,
     onPlace,
+    anchorPrefix = '',
 }: {
     markers: DamageMarker[];
+    anchorPrefix?: string;
     onPlace?: (point: { x: number; y: number }) => void;
 }) {
     const clamp = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
@@ -101,7 +103,7 @@ export function ReportDamageMap({
                 <ol className="list-decimal pl-5">
                     {markers.map((marker) => (
                         <li key={marker.id}>
-                            <a href={`#finding-${marker.id}`} className="underline">
+                            <a href={`#${anchorPrefix}finding-${marker.id}`} className="underline">
                                 {marker.title}
                             </a>
                         </li>

@@ -1,8 +1,7 @@
 import { customerInspection } from "../domain/reporting/customer-report";
 import { defaultReportChecklist } from "../domain/reporting/report-checklist";
-import { prepareReportWrite } from "../domain/reporting/report-write";
 import mongoose, { ClientSession } from "mongoose";
-import { IInspectionInput, IInspectionDocument, IInspectionReport, InspectionStatus } from "../models/inspection.model";
+import { IInspectionInput, IInspectionDocument, InspectionStatus } from "../models/inspection.model";
 import { TimeSlot, WeeklyAvailability } from "../models/inspector.model";
 import { IInspectionService } from "../core/interfaces/services/inspection.service.interface";
 import { inject, injectable } from "inversify";
@@ -37,19 +36,10 @@ export class InspectionService implements IInspectionService {
         if (!owner || String((owner as unknown as { _id: Types.ObjectId })._id) !== viewerId) {
             throw new ServiceError('Inspection access denied');
         }
+        if (role === 'inspector' && inspection.status === InspectionStatus.CONFIRMED && inspection.report?.status === 'completed' && !inspection.report.reportPdfUrl) {
+            const recovering = inspection.$clone(); recovering.set('report.status', 'draft'); recovering.set('report.pdfStatus', 'failed'); return recovering;
+        }
         return role === 'user' ? customerInspection(inspection) : inspection;
-    }
-
-    async prepareReport(id: string, inspectorId: string, data: unknown, isDraft: boolean): Promise<IInspectionReport> {
-        const inspection = await this.getInspectionById(id);
-        if (!inspection) throw new ServiceError('Inspection not found');
-        if (String((inspection.inspector as unknown as { _id: Types.ObjectId })._id) !== inspectorId) {
-            throw new ServiceError('Only the assigned inspector can write this report');
-        }
-        if (inspection.report?.status === 'completed') {
-            throw new ServiceError('Report already submitted');
-        }
-        return prepareReportWrite(data, isDraft, inspection.report);
     }
 
     async getStatsAboutInspector(inspectorId: string): Promise<IInspectionStats> {

@@ -14,3 +14,5 @@ Routes:
 - `GET /inspections/:inspectionId/report-revisions` returns authorized archived snapshots.
 
 The inspector inspection list now includes completed inspections so corrections can be reached without manually constructing a URL. Both customer and inspector views show revision history. A correction is an amendment to the same inspection, not a new inspection or payment.
+
+History is paginated using `page` and `limit` (default 10, maximum 50). The online history panel loads older pages explicitly rather than downloading every archived snapshot at once.

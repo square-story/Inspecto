@@ -30,6 +30,8 @@ export class WalletRepository extends BaseRepository<IWallet> implements IWallet
                 { owner: inspectorOwner, ownerType: WalletOwnerType.INSPECTOR, amount: inspectorAmount, type: TransactionType.EARNED },
                 { owner: adminOwner, ownerType: WalletOwnerType.ADMIN, amount: platformFee, type: TransactionType.PLATFORM_FEE },
             ]) {
+                const credited = await this.model.findOne({ owner: entry.owner, ownerType: entry.ownerType, transactions: { $elemMatch: { reference: inspectionId, type: entry.type, status: TransactionStatus.COMPLETED } } }).session(session);
+                if (credited) continue;
                 await this.model.updateOne({ owner: entry.owner, ownerType: entry.ownerType }, {
                     $setOnInsert: { owner: entry.owner, ownerType: entry.ownerType },
                     $inc: { balance: entry.amount, totalEarned: entry.amount },

@@ -6,7 +6,13 @@ import { projectReport } from '@/features/inspection/report-content';
 import { ReportPhotoImage } from './ReportPhoto';
 
 const label = (value: string) => value.replace(/_/g, ' ');
-export function ReportDocument({ report }: { report: IInspectionReport }) {
+export function ReportDocument({
+    report,
+    idPrefix = `report-${report.version}-`,
+}: {
+    report: IInspectionReport;
+    idPrefix?: string;
+}) {
     const content = projectReport(report);
     const findings = content.sections.flatMap((section) =>
         section.findings.map((finding) => ({ ...finding, sectionTitle: section.title })),
@@ -113,7 +119,7 @@ export function ReportDocument({ report }: { report: IInspectionReport }) {
                         <ul className="flex list-disc flex-col gap-2 pl-5">
                             {limitations.map((item) => (
                                 <li key={item.id}>
-                                    <a href={`#finding-${item.id}`}>
+                                    <a href={`#${idPrefix}finding-${item.id}`}>
                                         {item.sectionTitle} / {item.title}
                                     </a>
                                     : {label(item.outcome)}
@@ -133,7 +139,7 @@ export function ReportDocument({ report }: { report: IInspectionReport }) {
                         <ol className="flex list-decimal flex-col gap-3 pl-5">
                             {actions.map((item) => (
                                 <li key={item.id}>
-                                    <a href={`#finding-${item.id}`}>
+                                    <a href={`#${idPrefix}finding-${item.id}`}>
                                         {item.sectionTitle} / {item.title}
                                     </a>{' '}
                                     · {item.severity ? label(item.severity) : 'Action recorded'}
@@ -153,6 +159,7 @@ export function ReportDocument({ report }: { report: IInspectionReport }) {
                     </CardHeader>
                     <CardContent>
                         <ReportDamageMap
+                            anchorPrefix={idPrefix}
                             markers={findings.flatMap((finding) =>
                                 finding.damageLocation
                                     ? [
@@ -170,7 +177,11 @@ export function ReportDocument({ report }: { report: IInspectionReport }) {
             )}
             <nav aria-label="Report sections" className="flex flex-wrap gap-4">
                 {content.sections.map((section) => (
-                    <a key={section.id} href={`#section-${section.id}`} className="underline">
+                    <a
+                        key={section.id}
+                        href={`#${idPrefix}section-${section.id}`}
+                        className="underline"
+                    >
                         {section.title}
                     </a>
                 ))}
@@ -178,12 +189,12 @@ export function ReportDocument({ report }: { report: IInspectionReport }) {
             {content.sections.map((section) => (
                 <section
                     key={section.id}
-                    id={`section-${section.id}`}
+                    id={`${idPrefix}section-${section.id}`}
                     className="flex scroll-mt-4 flex-col gap-4"
                 >
                     <h2>{section.title}</h2>
                     {section.findings.map((finding) => (
-                        <Card key={finding.id} id={`finding-${finding.id}`}>
+                        <Card key={finding.id} id={`${idPrefix}finding-${finding.id}`}>
                             <CardHeader>
                                 <CardTitle>{finding.title}</CardTitle>
                                 <div className="flex flex-wrap gap-2">

@@ -114,8 +114,11 @@ describe('report delivery', () => {
     });
     it('produces a real PDF despite missing private assets', async () => {
         jest.mocked(loadReportPhoto).mockRejectedValue(new Error('Asset unavailable'));
-        const buffer = await generateInspectionPDF(fixture());
+        const inspection = fixture();
+        inspection.report!.additionalNotes = 'Long observation with readable wrapping. '.repeat(200);
+        const buffer = await generateInspectionPDF(inspection);
         expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
         expect(buffer.length).toBeGreaterThan(5000);
+        expect((buffer.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(1);
     }, 30_000);
 });

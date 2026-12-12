@@ -25,3 +25,7 @@ The publication gate introduced in the foundation is removed. The version check,
 ## Verification boundary
 
 Automated tests render real PDFs in installed Chromium, including missing-image handling, alongside escaping, old-format compatibility, structured completeness, and publication failure tests. Live Cloudinary authorization and production MongoDB transactions still require a configured integration environment. Neither production data nor paid cloud resources are modified by the tests.
+
+## Legacy failure recovery update
+
+Old reports marked completed before PDF/payment finalization can remain attached to confirmed inspections without a PDF. Assigned-inspector reads expose these as recoverable failed drafts. Conditional report saves permit that specific recovery case. Wallet settlement reconciles existing completed EARNED/PLATFORM_FEE transactions by inspection reference inside the transaction, crediting only missing legs before setting `payoutSettled`. Tests verify partial legacy payouts are not credited twice and that either wallet failure rolls back the marker and both writes.

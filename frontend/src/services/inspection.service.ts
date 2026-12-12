@@ -9,8 +9,8 @@ export const InspectionService = {
         const response = await axiosInstance.post(`/inspections/${id}/report-revisions`, { expectedVersion, reason });
         return response.data.report;
     },
-    reportHistory: async (id: string): Promise<ReportRevision[]> => {
-        const response = await axiosInstance.get(`/inspections/${id}/report-revisions`);
+    reportHistory: async (id: string, page = 1): Promise<ReportRevision[]> => {
+        const response = await axiosInstance.get(`/inspections/${id}/report-revisions`, { params: { page, limit: 10 } });
         return response.data.revisions;
     },
     getAvailableSlots: async (selectedInspector: string, selectedDate: Date): Promise<TimeSlot[]> => {
