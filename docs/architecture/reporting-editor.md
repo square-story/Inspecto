@@ -1,6 +1,6 @@
 # Structured report editor
 
-Stage: editor and evidence workflow implemented; delivery views follow in the next stage.
+Status: editor, evidence workflow, and shared delivery preview implemented.
 
 ## Data ownership
 
@@ -27,3 +27,7 @@ The existing unsigned Cloudinary upload preset remains in use. Dedicated signed 
 Structural errors are displayed at fields. Review adds completion checks for mileage, fuel level, explicit outcome, evidence, empty sections, pending findings, limitations, and urgent actions. Server validation remains authoritative. Measurement values have explicit units; no automatic safety thresholds are applied.
 
 No diagnosis, severity, pass/fail decision, or condition is generated automatically. Suggested photo coverage is guidance, not an assertion that every shot was captured.
+
+## Visual workflow update
+
+Evidence capture/attachment is available directly from findings and links successful uploads by stable finding ID. Replacement preserves associations. Suggested-shot tags show advisory coverage. Annotation tools preserve originals, and optional damage markers appear in the shared review/customer document. Review messages link to the fields requiring attention. Draft validation mirrors the server's item rules; incomplete measurement values remain blank rather than receiving an invented reading.

@@ -1,204 +1,178 @@
-# Reporting foundation
+# Reporting system architecture
 
-Status: implemented foundation; structured publishing is not enabled.
-Date: 2026-12-12
-Backlog: REP-01 (structured data foundation), REP-02 (legacy compatibility).
+Status: structured reporting implemented, including publication.
+Branch: `feat/reporting-system-upgrade`.
 
 ## Start here
 
-A report still lives inside its inspection document. Existing reports and the existing inspector form keep using the fixed fields. New clients can save structured evidence as drafts through the same report endpoint. Historical data is not migrated or rewritten.
+Inspectors work with sections and findings, attach evidence directly to checks, and review the same document structure customers receive. New findings start pending. A report cannot be submitted until assessments, required checks, limitations, and overall inspection details are complete.
 
-The foundation introduces a validated `content` object containing sections, findings, measurements, and photo metadata. A format version identifies the representation. This is separate from the existing `version` field, which remains reserved for report revisions.
+Drafts use optimistic concurrency. Publishing creates a PDF with embedded photos, settles earnings once, and only then completes the report. Failures leave a saved, retryable draft. Corrections preserve the last published report and archive previous revisions.
 
-**Release boundary:** format 2 drafts can be saved and retrieved, but cannot be submitted. The existing customer view and PDF only understand fixed fields. Publishing structured evidence before upgrading both would omit findings from the delivered report. Remove the explicit publishing gate only after those consumers and their integration tests are ready. The existing form continues to publish format 1 reports.
+Existing fixed-field reports remain readable. Their known ratings are projected into findings; old photos remain in a general gallery. Historical PDFs are not rewritten, and missing observations or severity are not invented.
 
-## Architecture decision
+## Architecture notes by stage
 
-Keep the report embedded in MongoDB's Inspection document. Use one structured content object, validated by Zod, and stable identifiers within it. Do not introduce another collection, repository, service container binding, or migration for this foundation.
-
-Reasons:
-
-- A report and its evidence metadata are read together and owned by one inspection.
-- Replacing the content object is a single-document write.
-- Photo files already live in Cloudinary; MongoDB stores references only.
-- The application already uses controller → service → repository layering and Zod.
-- A separate collection would add coordination without a current independent report lifecycle.
-
-Tradeoff: replacing the whole content object is simple but does not provide conflict resolution. Before adding autosave or simultaneous editing, implement atomic revision checks. Array limits and HTTP body limits bound payloads; measure realistic inspection sizes before raising them.
-
-## Vocabulary
-
-| Term | Meaning |
+| Note | Purpose |
 | --- | --- |
-| Report | Inspector-authored assessment attached to an inspection |
-| Section | Named grouping such as brakes or exterior |
-| Finding | A component assessment or observation, including checks with no defect |
-| Outcome | Whether the item was assessed, not inspected, or not applicable |
-| Condition | Excellent, good, fair, or poor; only for assessed items |
-| Severity | Urgent, repair soon, or monitor; optional action priority, independent of condition |
-| Measurement | Finite numeric value with a label and explicit unit |
-| Evidence photo | Cloudinary public ID plus metadata, referenced by stable photo ID |
-| Format version | Data representation: legacy 1 or structured 2 |
-| Report version | Existing revision number; no revision history is implemented here |
+| [Editor and evidence](reporting-editor.md) | Form ownership, draft recovery, upload queue, validation |
+| [PDF and customer delivery](reporting-delivery.md) | Rendering, private media boundaries, publication contract |
+| [Checklist snapshots](reporting-checklists.md) | Admin configuration and frozen booking requirements |
+| [Controlled corrections](reporting-revisions.md) | Published snapshots, archives, authorized history |
+| [Visual evidence](reporting-visual-evidence.md) | Replacement, annotations, originals, damage markers |
 
-Do not infer urgency from condition, infer safety from measurements, or invent reasons for historical omissions.
-
-## Code map
-
-Paths below are relative to the repository root.
-
-| File | Responsibility |
-| --- | --- |
-| `backend/src/domain/reporting/report-content.ts` | Authoritative runtime schema and inferred content type |
-| `backend/src/domain/reporting/report-write.ts` | Pure input validation, compatibility rules, lifecycle field preparation, publishing gate |
-| `backend/src/domain/reporting/report-read.ts` | Read-only projection from fixed fields to the future section-based representation |
-| `backend/src/models/inspection.model.ts` | Persistence envelope and content validator |
-| `backend/src/services/inspection.service.ts` | Assigned-inspector check and completed-report guard before preparing a report |
-| `backend/src/controllers/inspection.controller.ts` | Request handling, preparation call, and existing submission orchestration |
-| `frontend/src/features/inspection/report-content.ts` | Frontend wire interfaces |
-| `frontend/src/features/inspection/types.ts` | Optional format and content fields on report responses |
-| `backend/src/__tests__/report-foundation.test.ts` | Contract, serialization, and compatibility regression coverage |
-| `backend/src/__tests__/report-access.test.ts` | Assigned-inspector, owner access, and completed-report regression coverage |
-
-The backend uses Zod 4; the frontend uses Zod 3. Runtime schemas are not imported across those application boundaries. Backend validation is authoritative. Future form schemas must enforce this contract, and API contract tests should prevent drift.
-
-## Report shape
+## Data model
 
 ```text
-Inspection.report
-├── existing fixed fields, notes, recommendations, photos
-├── formatVersion?: 1 | 2
-├── content?:
-│   ├── sections[]
-│   │   ├── id, title
-│   │   └── findings[]
-│   │       ├── id, title, location?
-│   │       ├── outcome, condition?, reason?
-│   │       ├── observation?, severity?, recommendedAction?
-│   │       ├── photoIds[]
-│   │       └── measurements[]: id, label, value, unit, location?
-│   └── photos[]: id, publicId, caption?, location?, category?
-└── server-owned status, submittedAt, reportPdfUrl, version
+Inspection
+├── reportChecklist: immutable copy of booking requirements
+├── report: current draft or submitted report
+│   ├── formatVersion: 1 | 2
+│   ├── version: incremented on every accepted save
+│   ├── mileage, fuelLevel, passedInspection, general notes
+│   ├── content
+│   │   ├── sections: stable id, title, findings
+│   │   │   └── finding: id, title, location, outcome, condition,
+│   │   │       reason, observation, severity, action, measurements,
+│   │   │       photoIds, optional damage marker
+│   │   └── photos: id, Cloudinary publicId, caption, category,
+│   │       location, suggested-shot tag, optional originalPublicId
+│   └── server metadata: status, PDF status/URL, submission date,
+│       publication token and lease start
+├── publishedReport: last submitted snapshot while correcting
+└── payoutSettled: transactionally written settlement marker
+
+ReportRevision (separate collection)
+└── inspection, report version/snapshot, reason, actor, timestamp
 ```
 
-Sections, findings, measurements, and photos have client-generated stable IDs. Use UUIDs or another collision-resistant identifier. IDs must contain only letters, numbers, underscores, and hyphens, and be unique across one report's content. Editing or reordering an item must retain its ID. Legacy projection IDs are deterministic display references, not editable persisted identifiers.
+A report remains embedded because it is owned by one inspection and read as a whole. Photo files stay in Cloudinary. Revision history uses a separate collection so historical snapshots do not grow the inspection document indefinitely.
 
-Array order is display order. A photo may be referenced by several findings; an unreferenced photo belongs in the general evidence gallery. There is no second copy of a photo inside a finding. Delete or update references when removing a photo; dangling references reject the whole write.
+Structured content is stored as Mongoose Mixed with authoritative Zod validation. It is replaced as a whole through the reporting service, rather than patched through arbitrary MongoDB paths. IDs stay stable through edits/reordering. The frontend mirrors the wire contract, keeping its Zod 3 dependency separate from backend Zod 4.
 
-`content` is stored as Mongoose Mixed with a Zod validator, deliberately avoiding duplicate nested validation definitions and automatic subdocument IDs. Use validated report writes and replace the entire object. Do not mutate arbitrary nested database paths. Mongoose update validators do not automatically run on every repository update, so the request validation path is essential; the model validator is additional protection for document validation/save paths.
+The format version describes representation. Checklist version describes requirements. Report version protects individual writes. These counters are not interchangeable.
 
-## Validation rules
+## Code boundaries
 
-- Unknown input fields reject the write, including client-supplied lifecycle metadata.
-- An assessed finding needs a condition.
-- Not inspected needs a nonblank reason.
-- Not inspected and not applicable cannot carry a condition or severity.
-- Urgent findings need a nonblank observation and recommended action.
-- Measurement values must be finite numbers, with a nonblank label and unit. Negative values are allowed because appropriate ranges depend on the measurement.
-- IDs must be unique and every photo reference must exist. Repeated references within one finding are rejected.
-- Drafts may omit fixed report fields. A finding that is present must satisfy its own schema; incomplete form entries can remain local until valid.
-- Legacy submission requires the seven condition ratings, fuel level, positive numeric mileage, explicit pass/fail, and at least one photo.
-- A missing format version is treated as legacy. New writes are stamped 1, or 2 when structured content is supplied.
-- Unknown format versions and downgrades from 2 to 1 reject the write.
-- Format 2 requires content and is draft-only in this release.
+- `backend/src/domain/reporting/`: content/checklist schemas, write validation, legacy projection, customer visibility, and pure PDF HTML rendering.
+- `ReportService`: access checks, versioned writes, publication, correction start, and authorized history.
+- `InspectionRepository`: conditional saves, publication fencing, transactional completion, and revision archival.
+- `WalletRepository`: transactional settlement marker and wallet credits.
+- `InspectionService`: booking checklist snapshots and authorized inspection reads.
+- `frontend/src/features/inspection/report-*.ts`: wire types, form validation, initialization, review checks, and upload processing.
+- `frontend/src/components/inspector/`: checklist administration controls, finding editor, evidence editor, annotations, correction workflow.
+- `frontend/src/components/reports/`: shared online/review document, photos, damage map, history.
 
-Current maximums: 30 sections, 100 findings per section, 50 measurements per finding, 100 report photos, and 100 photo references per finding. IDs: 100 characters; titles and measurement labels: 160; observations/reasons/actions: 5,000; photo captions: 500. The current frontend photo limit remains unchanged until REP-13. A larger backend limit does not add capture controls.
+New services use the existing Inversify container. HTTP controllers handle transport; business operations live in services; database operations live in repositories.
 
-Cloudinary public IDs are references, not trusted proof of ownership. Verifying media ownership, MIME types, upload completion, and asset availability remains part of the evidence upload work. Do not fetch arbitrary URLs supplied as photo references.
+## API contract
 
-## API usage
+### Save or submit
 
-Use the existing authenticated inspector endpoint:
-
-```http
-POST /inspections/submit-report
-Content-Type: application/json
-```
-
-The application mounts inspection routes at `/inspections` in `app.ts`; a reverse proxy may add its own external prefix.
-
-Example structured draft:
+`POST /inspections/submit-report`
 
 ```json
 {
   "id": "<inspection ObjectId>",
   "isDraft": true,
+  "expectedVersion": 0,
   "reportData": {
     "formatVersion": 2,
+    "mileage": "12000",
+    "fuelLevel": "half",
+    "passedInspection": false,
     "content": {
       "sections": [{
         "id": "section-brakes",
         "title": "Brakes",
         "findings": [{
-          "id": "finding-front-pads",
-          "title": "Front brake pads",
-          "location": "Front left",
+          "id": "check-brakes",
+          "title": "Brake pads",
           "outcome": "assessed",
           "condition": "poor",
-          "observation": "Visible pad wear",
+          "observation": "Visible wear",
           "severity": "repair_soon",
           "recommendedAction": "Arrange a workshop assessment",
           "photoIds": ["photo-pad"],
-          "measurements": [{
-            "id": "measurement-pad",
-            "label": "Pad thickness",
-            "value": 2,
-            "unit": "mm"
-          }]
+          "measurements": [{ "id": "reading-pad", "label": "Thickness", "value": 2, "unit": "mm" }]
         }]
       }],
-      "photos": [{
-        "id": "photo-pad",
-        "publicId": "inspections/example-pad",
-        "caption": "Front left brake pad",
-        "category": "measurement"
-      }]
+      "photos": [{ "id": "photo-pad", "publicId": "inspections/example", "caption": "Front left pad" }]
     }
   }
 }
 ```
 
-Inspectors can retrieve drafts with `GET /inspections/:inspectionId`. The read endpoint checks the assigned inspector or owning user, rather than allowing access by ID alone. The generic inspection update endpoint rejects report fields and update operators so it cannot bypass report validation.
+The example is a valid structural draft. Submission also checks the inspection's frozen required checklist; include all required checks from its snapshot. Authentication must identify the assigned inspector.
 
-The assigned inspector is checked before report preparation. Completed reports reject further writes. `isDraft` must be an actual boolean. Validation errors use the existing error response convention with a message and field where available.
+The response contains the saved `report`, including its new version, and `pdfUrl` when publication succeeds. Every subsequent write sends the acknowledged version. Stale writes or active publication leases return 409; post-save publication failures return a retryable error. Reload after an ambiguous/failed publication before retrying.
 
-Writes replace the fixed form payload rather than merging individual legacy fields. Structured `content` is replaced in full when supplied and preserved when omitted. Send empty `sections` and `photos` explicitly to clear content; `null` is invalid. Once upgraded, the report stays format 2 even if its arrays are empty. An older form cannot implicitly downgrade or publish it.
+Server metadata is rejected inside `reportData`. Unknown fields and unknown formats reject the write. Omitted structured content is preserved, while explicitly supplied content replaces it. A report cannot be downgraded from format 2 to 1.
 
-The normal inspection response returns stored report fields, including `content`, without rewriting legacy records. The new `readReportContent()` helper is for future section-based consumers; existing readers are deliberately not switched in this foundation.
+### Other routes
 
-## Compatibility matrix
+- `GET /inspections/:inspectionId`: owning user or assigned inspector. Customer reads expose published content only.
+- `POST /inspections/:inspectionId/report-revisions`: assigned inspector, expected version, nonblank correction reason.
+- `GET /inspections/:inspectionId/report-revisions`: authorized archived report snapshots.
 
-| Stored report | Current reader/PDF | New draft write | Submission |
-| --- | --- | --- | --- |
-| No format version, fixed fields | Existing behavior | Accepted and stamped 1 | Accepted if complete |
-| Format 1, fixed fields | Existing behavior | Accepted | Accepted if complete |
-| Format 2, structured content | Current readers do not display content | Accepted | Rejected before persistence/PDF/payment |
-| Unknown requested format | Not produced by supported writes | Rejected | Rejected |
+The application mounts `/inspections` directly; a deployment proxy may add a prefix.
 
-The legacy read projection creates findings only for ratings actually present. It does not invent missing ratings, captions, severity, measurements, or photo associations. Old photos remain unlinked gallery entries. Existing global notes and recommendations remain on the envelope.
+## State and failure handling
 
-Historical PDFs are not regenerated. There is no destructive migration, eager backfill, or automatic conversion of completed reports.
+```text
+Draft save: expected version → conditional write → next version
 
-## Rollout and remaining tickets
+Publish: validate → conditional save + lease → generate/embed PDF
+       → upload unique artifact → settle earnings → complete report + vehicle link
 
-1. Deploy this additive foundation. Keep the existing form sending legacy payloads.
-2. Implement REP-03–07 and REP-11–15 on the inspector form using stable IDs and this contract. Only expose structured drafting when the workflow can explain its publication boundary.
-3. Implement REP-17–21 using the same read projection and submitted report version. Show every finding, limitation, measurement, and photo reference. Escape inspector-authored text in PDF HTML.
-4. Add integration coverage for old and new reports, private asset failures, long content, and PDF pagination. Add defined final-submission completeness rules for structured reports.
-5. Remove the format 2 publishing gate in `prepareReportWrite()` only when both delivery paths support content. Do not treat the existing fixed fields as an authoritative summary of structured findings.
-6. Add checklist snapshots (REP-08), atomic revision checks before autosave (REP-09), and controlled revisions (REP-24).
+Failure: retain draft → mark PDF failed → release owned lease → reload and retry
 
-No report editor redesign, extra capture controls, annotations, media compression, PDF redesign, checklist management, scoring, or Jira ticket creation is included here.
+Correction: archive submitted snapshot → preserve published copy → new draft
+          → publish new revision → customer reads the new submitted report
+```
 
-## Known lifecycle work
+A ten-minute lease recovers abandoned processing. Tokens prevent obsolete attempts from completing or failing a newer attempt. Attempt-specific PDF paths prevent artifact overwrites. Earnings and the settlement marker commit together; inspection completion and vehicle linkage commit together. MongoDB must support transactions, using a replica set or Atlas.
 
-The existing controller marks a legacy report completed before PDF upload and payment finish. A downstream failure can leave a completed report without a downloadable PDF. This pre-existing orchestration is not redesigned by the foundation. REP-23 should introduce retryable PDF generation, and submission/payment finalization needs idempotency and transactional boundaries. Assigned-inspector checks and completed-state checks are not atomic with persistence; optimistic concurrency remains required before autosave or concurrent submissions are supported.
+Legacy completed-without-PDF reports on confirmed inspections can be recovered. Settlement checks existing completed earning/fee transactions by inspection reference before crediting a missing leg, so a prior partial payout is not repeated. Existing already-duplicated historical payments are not automatically reversed.
 
-Do not interpret the existing `version` field as working concurrency control or revision history. This foundation preserves it without incrementing or accepting a client override.
+Notifications run after publication and do not turn a completed report into a failed publication. An interrupted cloud upload can leave an unused asset; asset cleanup requires an explicit retention policy.
+
+## Validation and limits
+
+- Outcomes: pending, assessed, not inspected, not applicable. Pending is draft-only.
+- Assessed findings need a condition. Unassessed findings cannot have a condition or severity.
+- Not inspected needs a nonblank reason. Urgent findings need observations and recommended actions.
+- Severity is independent of condition; measurements do not automatically imply safety.
+- Submission requires positive mileage, fuel level, explicit pass/fail, evidence, nonempty sections, completed assessments, and all required snapshot checks.
+- Maximums: 30 sections, 100 findings per section, 50 measurements per finding, 100 photos per report, and 2 MB of structured metadata.
+- Photo input: JPEG/PNG/WebP, 10 MB per file; browser processing limits the longest edge to 1920 pixels.
+- PDF fetches: four at once, 12-second per-request timeout, 4 MB per image, 40 MB total embedding budget.
+- IDs are unique per report; every photo reference must resolve. Damage coordinates are normalized and bounded.
+
+## Delivery coverage
+
+| Backlog | Delivered behavior |
+| --- | --- |
+| REP-01–02 | Versioned contract and legacy compatibility |
+| REP-03–07 | Observations, limitations, priorities, custom findings, measurements |
+| REP-08 | Configurable inspection-type checklists with booking snapshots |
+| REP-09–10 | Autosave, local recovery, conflicts, review, and actionable missing-field links |
+| REP-11–15 | Per-finding capture/attachment, captions, categories, upload retries, shot coverage, ordering and replacement |
+| REP-16 | Annotation tools with retained originals |
+| REP-17–21 | Embedded PDF evidence, summary/actions, pagination, and shared customer/review document |
+| REP-22 | Vehicle damage schematic linked to findings |
+| REP-23–24 | Retryable generation and controlled archived corrections |
+| REP-25 | Labels, keyboard controls, text status meanings, and validation feedback |
 
 ## Verification
 
-Run commands from the application directories so each uses its own TypeScript version. The repository root has an older TypeScript dependency.
+Use each application's installed TypeScript; the root dependency is older.
+
+```bash
+cd frontend
+pnpm exec tsc -b --pretty false
+pnpm exec vite build
+```
 
 ```bash
 cd backend
@@ -206,28 +180,39 @@ pnpm exec tsc --noEmit
 pnpm test -- --runInBand
 ```
 
-```bash
-cd frontend
-pnpm exec tsc -b --pretty false
-```
+The suite covers contract validation, escaping, compatibility, access, draft privacy, publication failures, media boundaries, and actual PDF generation. When local `mongod` is available, transaction tests start an isolated temporary replica set and verify conflicting writes, payout idempotency/rollback, legacy reconciliation, and correction archives. The process and its temporary data are removed afterwards.
 
-Verified on 2026-12-12: backend and frontend TypeScript checks passed; all 21 backend tests passed across three suites; `git diff --check` passed.
+Build the frontend before running the browser smoke test. It serves the built files on an ephemeral loopback port and stubs every external request, including API/Stripe. It checks editor load, versioned saves, evidence associations, and pending-findings validation. No production account, payment, or media service is contacted.
 
-Tests cover legacy projection, partial drafts, content preservation, format rejection, server-owned field rejection, final legacy completeness, evidence references, identifiers, measurements, and Mongoose serialization. They do not require a live database, Cloudinary, or payment credentials. Live database persistence and end-to-end PDF generation remain integration checks for the publishing rollout.
+## Remaining operational boundaries
 
-## Skill discovery
+- Live Cloudinary authorization and upload-preset configuration must be checked in the configured environment. Dedicated signed uploads and server-side asset ownership verification are not introduced here.
+- Session recovery is tab-local, not offline synchronization. Failed upload files remain in memory until retried or removed.
+- Suggested shots are advisory; required-shot exception policies are not enabled.
+- Canvas annotations are optional; captions/observations and text locations remain available alternatives.
+- There is no destructive migration or automatic financial reversal.
+- Changes are committed locally; deployment is a separate action.
 
-The requested find-skills workflow was used to inspect the skills.sh leaderboard and the `mattpocock/skills` domain-modeling listing. That listing reports substantial adoption, but retrieving the complete source instructions failed. No additional skill was installed or treated as an authority. This design follows the inspected application code, its existing layering, and explicit compatibility requirements.
+## Implementation checkpoints
 
-Discovery references: https://skills.sh/ and https://skills.sh/mattpocock/skills/domain-modeling.
+1. `f5e663b`: versioned foundation.
+2. `d555637`: atomic saves and retryable publication.
+3. `7d5e29a`: structured editor and evidence capture.
+4. `6d83d07`: PDF/customer delivery and structured publication.
+5. `07af471`: checklist snapshots and controlled corrections.
+6. `0e630e1`: annotations, per-finding capture, and damage mapping.
 
+The requested find-skills workflow was used during foundation work. No external skill package was installed; the implementation follows the repository's architecture and the inspected shadcn component guidance.
 
-## Update 1 — Atomic saves and retryable publication
+## Final verification record
 
-Report orchestration now lives in `ReportService`, registered through Inversify, rather than the HTTP controller. Clients send `expectedVersion` outside `reportData`. Every successful save increments `report.version`; a mismatched version returns HTTP 409. Saving and acquiring the publication lease are one conditional MongoDB write, restricted to the assigned inspector and confirmed inspection.
+Verified on 2026-12-12:
 
-PDF states are pending, generating, ready, and failed. Publication retains a draft until PDF upload and payout succeed. A failure releases the lease and leaves the saved report retryable. A ten-minute lease allows recovery after a process crash; a token fences completion/failure writes from obsolete attempts. Uploaded PDFs have attempt-specific names, so an obsolete attempt cannot overwrite the current artifact.
+- Backend and frontend TypeScript checks passed.
+- Targeted lint passed for the new reporting domain, service, renderer, editor, and document components.
+- Frontend production build passed. Existing bundle-size and Browserslist-data warnings remain.
+- All 49 tests passed across nine suites, with no skipped tests in this environment.
+- Database tests used an isolated local replica set; browser tests used stubbed API/media/payment services.
+- `git diff --check` passed.
 
-Payout settlement records `payoutSettled` and credits both wallets in one MongoDB transaction. Retries observe that marker and do not credit again. Completion and the vehicle's last-inspection link are another transaction. MongoDB must support transactions (replica set or Atlas). PDF generation and cloud upload remain outside transactions. An interrupted attempt can leave an unused cloud artifact; cleanup is follow-up operational work.
-
-This changes the API: `expectedVersion` is required. The updated client supplies it and stores the returned report version. Structured publishing remains gated until the delivery views are implemented.
+Additional checkpoints: `2afc736` covers legacy reconciliation/recovery and revision navigation; `43f9450` isolates formatting changes for maintainability. Browser/media boundary regression tests are committed separately from implementation changes.
