@@ -1,0 +1,42 @@
+// Wire contract mirrors backend/src/domain/reporting/report-content.ts.
+// Keep frontend Zod v3 and backend Zod v4 runtime dependencies separate.
+export interface ReportMeasurement {
+    id: string;
+    label: string;
+    value: number;
+    unit: string;
+    location?: string;
+}
+
+export interface ReportPhoto {
+    id: string;
+    publicId: string;
+    caption?: string;
+    location?: string;
+    category?: 'overview' | 'defect' | 'measurement' | 'dashboard' | 'document';
+}
+
+export interface ReportFinding {
+    id: string;
+    title: string;
+    location?: string;
+    outcome: 'assessed' | 'not_inspected' | 'not_applicable';
+    condition?: 'excellent' | 'good' | 'fair' | 'poor';
+    reason?: string;
+    observation?: string;
+    severity?: 'urgent' | 'repair_soon' | 'monitor';
+    recommendedAction?: string;
+    photoIds: string[];
+    measurements: ReportMeasurement[];
+}
+
+export interface ReportSection {
+    id: string;
+    title: string;
+    findings: ReportFinding[];
+}
+
+export interface ReportContent {
+    sections: ReportSection[];
+    photos: ReportPhoto[];
+}

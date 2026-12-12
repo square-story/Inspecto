@@ -70,7 +70,7 @@ export default function UserReportPage() {
         )
     }
 
-    const getConditionColor = (condition: string) => {
+    const getConditionColor = (condition?: string) => {
         switch (condition) {
             case "excellent":
                 return "bg-green-500"
@@ -85,7 +85,7 @@ export default function UserReportPage() {
         }
     }
 
-    const getConditionPercentage = (condition: string) => {
+    const getConditionPercentage = (condition?: string) => {
         switch (condition) {
             case "excellent":
                 return 100
@@ -100,7 +100,7 @@ export default function UserReportPage() {
         }
     }
 
-    const getFuelLevelPercentage = (level: string) => {
+    const getFuelLevelPercentage = (level?: string) => {
         switch (level) {
             case "full":
                 return 100

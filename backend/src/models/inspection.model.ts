@@ -1,3 +1,4 @@
+import { VersionedReportContent, reportContentSchema } from "../domain/reporting/report-content";
 import mongoose, { Document, ObjectId, Schema } from "mongoose";
 import { TimeSlot } from "./inspector.model";
 
@@ -15,22 +16,22 @@ export enum ReportStatus {
     COMPLETED = "completed"
 }
 
-export interface IInspectionReport {
-    mileage: string;
-    exteriorCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    interiorCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    engineCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    tiresCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    lightsCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    brakesCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    suspensionCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    fuelLevel: 'empty' | 'quarter' | 'half' | 'threequarters' | 'full';
+export interface IInspectionReport extends VersionedReportContent {
+    mileage?: string;
+    exteriorCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    interiorCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    engineCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    tiresCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    lightsCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    brakesCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    suspensionCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    fuelLevel?: 'empty' | 'quarter' | 'half' | 'threequarters' | 'full';
     additionalNotes?: string;
     recommendations?: string;
-    passedInspection: boolean;
+    passedInspection?: boolean;
     photos?: string[];
     status: ReportStatus;
-    submittedAt: Date;
+    submittedAt?: Date;
     reportPdfUrl?: string;
     version: number;
 }
@@ -94,6 +95,14 @@ const InspectionSchema: Schema = new Schema<IInspectionDocument>(
             default: 0
         },
         report: {
+            formatVersion: { type: Number, enum: [1, 2] },
+            content: {
+                type: Schema.Types.Mixed,
+                validate: {
+                    validator: (value: unknown) => value === undefined || reportContentSchema.safeParse(value).success,
+                    message: 'Invalid structured report content',
+                },
+            },
             mileage: String,
             exteriorCondition: {
                 type: String,

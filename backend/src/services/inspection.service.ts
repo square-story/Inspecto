@@ -1,5 +1,6 @@
+import { prepareReportWrite } from "../domain/reporting/report-write";
 import mongoose, { ClientSession } from "mongoose";
-import { IInspectionInput, IInspectionDocument, InspectionStatus } from "../models/inspection.model";
+import { IInspectionInput, IInspectionDocument, IInspectionReport, InspectionStatus } from "../models/inspection.model";
 import { TimeSlot, WeeklyAvailability } from "../models/inspector.model";
 import { IInspectionService } from "../core/interfaces/services/inspection.service.interface";
 import { inject, injectable } from "inversify";
@@ -27,6 +28,28 @@ export class InspectionService implements IInspectionService {
         @inject(TYPES.WalletRepository) private _walletRepository: IWalletRepository,
     ) {
     }
+    async getInspectionForViewer(id: string, viewerId: string, role: string): Promise<IInspectionDocument | null> {
+        const inspection = await this.getInspectionById(id);
+        if (!inspection) return null;
+        const owner = role === 'inspector' ? inspection.inspector : role === 'user' ? inspection.user : undefined;
+        if (!owner || String((owner as unknown as { _id: Types.ObjectId })._id) !== viewerId) {
+            throw new ServiceError('Inspection access denied');
+        }
+        return inspection;
+    }
+
+    async prepareReport(id: string, inspectorId: string, data: unknown, isDraft: boolean): Promise<IInspectionReport> {
+        const inspection = await this.getInspectionById(id);
+        if (!inspection) throw new ServiceError('Inspection not found');
+        if (String((inspection.inspector as unknown as { _id: Types.ObjectId })._id) !== inspectorId) {
+            throw new ServiceError('Only the assigned inspector can write this report');
+        }
+        if (inspection.report?.status === 'completed') {
+            throw new ServiceError('Report already submitted');
+        }
+        return prepareReportWrite(data, isDraft, inspection.report);
+    }
+
     async getStatsAboutInspector(inspectorId: string): Promise<IInspectionStats> {
         try {
             const { completedInspections, pendingInspections, totalInspections } = await this._inspectionRepository.getInspectionStats(inspectorId);

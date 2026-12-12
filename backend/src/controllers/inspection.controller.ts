@@ -73,6 +73,9 @@ export class InspectionController implements IInspectionController {
                 });
             }
 
+            if (Object.keys(req.body).some(key => key === 'report' || key.startsWith('report.') || key.startsWith('$'))) {
+                throw new ServiceError('Use the report endpoint to write report data', 'report');
+            }
             const updateData: Partial<IInspectionInput> = req.body;
             const updatedInspection = await this._inspectionService.updateInspection(id as string, updateData);
             if (!updatedInspection) {
@@ -111,13 +114,17 @@ export class InspectionController implements IInspectionController {
                     success: false,
                     message: RESPONSE_MESSAGES.ERROR.INSPECTION_NOT_FOUND,
                 });
+                return;
             }
-            const inspection = await this._inspectionService.getInspectionById(inspectionId);
+            const inspection = await this._inspectionService.getInspectionForViewer(
+                inspectionId, req.user?.userId ?? '', req.user?.role ?? ''
+            );
             if (!inspection) {
                 res.status(HTTP_STATUS.NOT_FOUND).json({
                     success: false,
                     message: RESPONSE_MESSAGES.ERROR.INSPECTION_NOT_FOUND,
                 });
+                return;
             }
             res.status(HTTP_STATUS.OK).json({
                 success: true,
@@ -242,6 +249,9 @@ export class InspectionController implements IInspectionController {
     submitInspectionReport = async (req: Request, res: Response): Promise<void> => {
         try {
             const { reportData, id, isDraft } = req.body;
+            if (typeof isDraft !== 'boolean') {
+                throw new ServiceError('isDraft must be a boolean', 'isDraft');
+            }
             if (!id) {
                 res.status(HTTP_STATUS.BAD_REQUEST).json({ message: 'Inspection ID is required' });
                 return;
@@ -251,16 +261,13 @@ export class InspectionController implements IInspectionController {
                 res.status(HTTP_STATUS.NOT_FOUND).json({ message: RESPONSE_MESSAGES.ERROR.INSPECTION_NOT_FOUND });
                 return;
             }
-            report.vehicle as unknown as IVehicleDocument;
+            const preparedReport = await this._inspectionService.prepareReport(id, req.user?.userId ?? '', reportData, isDraft);
             if (report.report?.status == 'completed') {
                 res.status(HTTP_STATUS.BAD_REQUEST).json({ message: RESPONSE_MESSAGES.ERROR.INSPECTION_ALREADY_SUBMITTED });
                 return;
             }
             await this._inspectionService.updateInspection(id, {
-                report: {
-                    ...reportData,
-                    status: isDraft ? 'draft' : 'completed'
-                }
+                report: preparedReport
             });
             let pdfUrl = ''
             if (!isDraft) {
@@ -285,8 +292,7 @@ export class InspectionController implements IInspectionController {
                 await this._inspectionService.updateInspection(id, {
                     status: InspectionStatus.COMPLETED,
                     report: {
-                        ...reportData,
-                        status: 'completed',
+                        ...preparedReport,
                         reportPdfUrl: pdfUrl
                     }
                 });
