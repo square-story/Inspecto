@@ -124,7 +124,8 @@ export default function InspectionReportPage() {
     setSubmitting(true)
 
     try {
-      const { pdfUrl } = await InspectionService.submitInspectionReport(values, id as string, isDraft);
+      const { pdfUrl, report } = await InspectionService.submitInspectionReport(values, id as string, isDraft, inspection?.report?.version ?? 0);
+      setInspection(current => current ? { ...current, report } : current);
 
       toast.success(isDraft
         ? "Your inspection report draft has been saved."

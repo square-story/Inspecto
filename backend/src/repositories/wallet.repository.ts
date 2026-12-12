@@ -1,3 +1,4 @@
+import inspectionModel, { InspectionStatus } from "../models/inspection.model";
 import { inject, injectable } from "inversify";
 import { BaseRepository } from "../core/abstracts/base.repository";
 import { IWallet, IWalletTransaction, TransactionStatus, TransactionType, Wallet, WalletOwnerType } from "../models/wallet.model";
@@ -17,6 +18,27 @@ export class WalletRepository extends BaseRepository<IWallet> implements IWallet
     ) {
         super(Wallet);
     }
+    async settleInspectionEarnings(inspectionId: string, inspectorId: string, inspectorAmount: number, platformFee: number): Promise<void> {
+        await this.model.db.transaction(async session => {
+            const claim = await inspectionModel.updateOne({ _id: inspectionId, status: InspectionStatus.CONFIRMED, payoutSettled: { $ne: true } }, { $set: { payoutSettled: true } }, { session });
+            if (!claim.modifiedCount) return;
+            const inspectorOwner = new mongoose.Types.ObjectId(inspectorId);
+            const adminWallet = await this.model.findOne({ ownerType: WalletOwnerType.ADMIN }).session(session);
+            // Preserve the existing admin wallet identity; a stable fallback avoids concurrent duplicate wallets.
+            const adminOwner = adminWallet?.owner ?? new mongoose.Types.ObjectId('000000000000000000000001');
+            for (const entry of [
+                { owner: inspectorOwner, ownerType: WalletOwnerType.INSPECTOR, amount: inspectorAmount, type: TransactionType.EARNED },
+                { owner: adminOwner, ownerType: WalletOwnerType.ADMIN, amount: platformFee, type: TransactionType.PLATFORM_FEE },
+            ]) {
+                await this.model.updateOne({ owner: entry.owner, ownerType: entry.ownerType }, {
+                    $setOnInsert: { owner: entry.owner, ownerType: entry.ownerType },
+                    $inc: { balance: entry.amount, totalEarned: entry.amount },
+                    $push: { transactions: { amount: entry.amount, type: entry.type, status: TransactionStatus.COMPLETED, reference: inspectionId, date: new Date(), description: `Inspection #${inspectionId}` } },
+                }, { upsert: true, session });
+            }
+        });
+    }
+
     async updateWalletBalance(inspectorId: string, amount: number): Promise<IWallet | null> {
         return await this.model.findOneAndUpdate({ inspectorId }, { $inc: { balance: amount } }, { new: true });
     }

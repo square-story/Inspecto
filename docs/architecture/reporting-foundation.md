@@ -220,3 +220,14 @@ Tests cover legacy projection, partial drafts, content preservation, format reje
 The requested find-skills workflow was used to inspect the skills.sh leaderboard and the `mattpocock/skills` domain-modeling listing. That listing reports substantial adoption, but retrieving the complete source instructions failed. No additional skill was installed or treated as an authority. This design follows the inspected application code, its existing layering, and explicit compatibility requirements.
 
 Discovery references: https://skills.sh/ and https://skills.sh/mattpocock/skills/domain-modeling.
+
+
+## Update 1 — Atomic saves and retryable publication
+
+Report orchestration now lives in `ReportService`, registered through Inversify, rather than the HTTP controller. Clients send `expectedVersion` outside `reportData`. Every successful save increments `report.version`; a mismatched version returns HTTP 409. Saving and acquiring the publication lease are one conditional MongoDB write, restricted to the assigned inspector and confirmed inspection.
+
+PDF states are pending, generating, ready, and failed. Publication retains a draft until PDF upload and payout succeed. A failure releases the lease and leaves the saved report retryable. A ten-minute lease allows recovery after a process crash; a token fences completion/failure writes from obsolete attempts. Uploaded PDFs have attempt-specific names, so an obsolete attempt cannot overwrite the current artifact.
+
+Payout settlement records `payoutSettled` and credits both wallets in one MongoDB transaction. Retries observe that marker and do not credit again. Completion and the vehicle's last-inspection link are another transaction. MongoDB must support transactions (replica set or Atlas). PDF generation and cloud upload remain outside transactions. An interrupted attempt can leave an unused cloud artifact; cleanup is follow-up operational work.
+
+This changes the API: `expectedVersion` is required. The updated client supplies it and stores the returned report version. Structured publishing remains gated until the delivery views are implemented.

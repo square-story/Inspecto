@@ -33,6 +33,9 @@ export interface IInspectionReport extends VersionedReportContent {
     status: ReportStatus;
     submittedAt?: Date;
     reportPdfUrl?: string;
+    pdfStatus?: 'pending' | 'generating' | 'ready' | 'failed';
+    processingToken?: string;
+    processingStartedAt?: Date;
     version: number;
 }
 
@@ -54,6 +57,7 @@ export interface IInspectionInput {
     notes?: string;
     version: number;              // For optimistic locking
     report?: IInspectionReport;
+    payoutSettled?: boolean;
 }
 
 export interface IInspectionDocument extends IInspectionInput, Document { }
@@ -94,7 +98,11 @@ const InspectionSchema: Schema = new Schema<IInspectionDocument>(
             type: Number,
             default: 0
         },
+        payoutSettled: { type: Boolean, default: false },
         report: {
+            pdfStatus: { type: String, enum: ['pending', 'generating', 'ready', 'failed'] },
+            processingToken: String,
+            processingStartedAt: Date,
             formatVersion: { type: Number, enum: [1, 2] },
             content: {
                 type: Schema.Types.Mixed,

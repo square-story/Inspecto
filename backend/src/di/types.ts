@@ -14,6 +14,7 @@ export const TYPES = {
     InspectorService: Symbol.for('InspectorService'),
     InspectorController: Symbol.for('InspectorController'),
 
+    ReportService: Symbol.for("ReportService"),
     //Inspection
     InspectionRepository: Symbol.for('InspectionRepository'),
     InspectionService: Symbol.for('InspectionService'),
