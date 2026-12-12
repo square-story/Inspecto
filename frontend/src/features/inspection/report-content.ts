@@ -20,7 +20,7 @@ export interface ReportFinding {
     id: string;
     title: string;
     location?: string;
-    outcome: 'assessed' | 'not_inspected' | 'not_applicable';
+    outcome: 'pending' | 'assessed' | 'not_inspected' | 'not_applicable';
     condition?: 'excellent' | 'good' | 'fair' | 'poor';
     reason?: string;
     observation?: string;

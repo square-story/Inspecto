@@ -1,0 +1,29 @@
+# Structured report editor
+
+Stage: editor and evidence workflow implemented; delivery views follow in the next stage.
+
+## Data ownership
+
+React Hook Form owns the report draft. Sections and findings use field arrays with stable domain IDs separate from React Hook Form's rendering keys. The API client depends on the report contract, not a page component. Initial values come from a fresh inspection read rather than potentially stale Redux lists.
+
+Old draft ratings are projected into structured findings only when present. New findings start pending; the inspector must assess them or record a limitation before publication. Existing photos remain in the general gallery until explicitly linked. Condition and action priority remain separate.
+
+## Draft lifecycle
+
+Valid drafts save after five seconds; manual save remains available. Every request supplies the last acknowledged report version. A stale save pauses editing and asks the inspector to reload. Publication failures also require reloading because the server may already have saved a new version. Pending uploads prevent saves/submission. Navigation and tab closure warn about unsaved data.
+
+Session storage retains form data for recovery in the same tab; it stores no image bytes. Restore rejects a draft from another server revision. Storage failure does not prevent server saves. This is not offline synchronization.
+
+## Evidence lifecycle
+
+The form offers camera capture and multi-file attachment. Only JPEG, PNG, and WebP files up to 10 MB are accepted; a report supports up to 100 images. Images are decoded with their orientation, resized to a maximum 1920-pixel edge, and uploaded sequentially as JPEG. Inspectors must check tiny markings remain readable. Upload entries show progress, retain failed files for retry, and do not re-upload successes. Native file selection supplies a fallback when camera capture is unavailable.
+
+Each uploaded image has a caption, category, location, and stable photo ID. Images can be reordered. Removing an image also removes its finding references. A single image may support several findings. Signed image previews can be opened at full size.
+
+The existing unsigned Cloudinary upload preset remains in use. Dedicated signed uploads, server-side asset ownership verification, automatic orphan cleanup, and offline uploads require separate media infrastructure work.
+
+## Form validation
+
+Structural errors are displayed at fields. Review adds completion checks for mileage, fuel level, explicit outcome, evidence, empty sections, pending findings, limitations, and urgent actions. Server validation remains authoritative. Measurement values have explicit units; no automatic safety thresholds are applied.
+
+No diagnosis, severity, pass/fail decision, or condition is generated automatically. Suggested photo coverage is guidance, not an assertion that every shot was captured.

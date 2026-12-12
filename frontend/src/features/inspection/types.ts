@@ -34,6 +34,7 @@ export interface TimeSlot{
 }
 
 export interface IInspectionReport {
+    pdfStatus?: 'pending' | 'generating' | 'ready' | 'failed';
     formatVersion?: 1 | 2;
     content?: ReportContent;
     mileage?: string;

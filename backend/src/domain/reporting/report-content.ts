@@ -12,7 +12,7 @@ export const reportContentSchema = z.object({
             id,
             title: z.string().trim().min(1).max(160),
             location: z.string().trim().max(200).optional(),
-            outcome: z.enum(['assessed', 'not_inspected', 'not_applicable']),
+            outcome: z.enum(['pending', 'assessed', 'not_inspected', 'not_applicable']),
             condition: condition.optional(),
             reason: text.optional(),
             observation: text.optional(),

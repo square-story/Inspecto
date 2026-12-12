@@ -1,7 +1,7 @@
 import axiosInstance from "@/api/axios"
 import { TimeSlot } from "@/components/minimal-availability-picker";
 import { Inspection, IInspectionReport } from "@/features/inspection/types";
-import { InspectionFormValues } from "@/pages/inspector/InspectionReport";
+import type { ReportFormValues } from "@/features/inspection/report-form";
 
 export const InspectionService = {
     getAvailableSlots: async (selectedInspector: string, selectedDate: Date): Promise<TimeSlot[]> => {
@@ -12,7 +12,7 @@ export const InspectionService = {
         const response = await axiosInstance.get('/inspections')
         return response.data.inspections
     },
-    submitInspectionReport: async (reportData: InspectionFormValues, id: string, isDraft: boolean, expectedVersion = 0): Promise<{ pdfUrl: string; report: IInspectionReport }> => {
+    submitInspectionReport: async (reportData: ReportFormValues, id: string, isDraft: boolean, expectedVersion = 0): Promise<{ pdfUrl: string; report: IInspectionReport }> => {
         const response = await axiosInstance.post('/inspections/submit-report', { reportData, id, isDraft, expectedVersion })
         return response.data
     },
