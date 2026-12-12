@@ -1,3 +1,4 @@
+import { defaultChecklist } from './report-checklist';
 import { z } from 'zod';
 import type { Inspection, IInspectionReport } from './types';
 import type { ReportContent } from './report-content';
@@ -31,7 +32,7 @@ const legacyKeys = ['exteriorCondition', 'interiorCondition', 'engineCondition',
 export function initialReport(inspection: Inspection): ReportFormValues {
     const report = inspection.report;
     const content: ReportContent = report?.content ?? {
-        sections: components.map((title, index) => ({ id: crypto.randomUUID(), title, findings: [{ ...newFinding(title), ...(report?.[legacyKeys[index]] ? { outcome: 'assessed' as const, condition: report[legacyKeys[index]] } : {}) }] })),
+        sections: inspection.reportChecklist ? inspection.reportChecklist.sections.map(section => ({ id: section.id, title: section.title, findings: section.items.map(item => ({ ...newFinding(item.title), id: item.id })) })) : components.map((title, index) => ({ id: defaultChecklist().sections[index].id, title, findings: [{ ...newFinding(title), id: defaultChecklist().sections[index].items[0].id, ...(report?.[legacyKeys[index]] ? { outcome: 'assessed' as const, condition: report[legacyKeys[index]] } : {}) }] })),
         photos: (report?.photos ?? []).map(publicId => ({ id: crypto.randomUUID(), publicId })),
     };
     return { formatVersion: 2, mileage: report?.mileage ?? '', fuelLevel: report?.fuelLevel, passedInspection: report?.passedInspection, additionalNotes: report?.additionalNotes ?? '', recommendations: report?.recommendations ?? '', content };

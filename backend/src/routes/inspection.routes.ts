@@ -26,6 +26,9 @@ router.get('/available-slots/:inspectorId/:date', authenticateToken, authorizeRo
 
 router.post('/submit-report', authenticateToken, authorizeRole('inspector'), inspectionController.submitInspectionReport);
 
+router.post('/:inspectionId/report-revisions', authenticateToken, authorizeRole('inspector'), inspectionController.startReportRevision);
+router.get('/:inspectionId/report-revisions', authenticateToken, authorizeRole('inspector', 'user'), inspectionController.reportHistory);
+
 //get single inspections
 router.get('/:inspectionId', authenticateToken, authorizeRole('user', 'inspector'), inspectionController.getInspectionById)
 

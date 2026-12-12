@@ -1,0 +1,81 @@
+import 'reflect-metadata';
+import { afterAll, beforeAll, describe, it, expect } from '@jest/globals';
+import mongoose, { Types } from 'mongoose';
+import { spawn, spawnSync, ChildProcess } from 'child_process';
+import { mkdtemp, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { createServer } from 'net';
+import inspectionModel, { IInspectionReport, ReportStatus } from '../models/inspection.model';
+import { InspectionRepository } from '../repositories/inspection.repository';
+import { WalletRepository } from '../repositories/wallet.repository';
+import { IInspectorRepository } from '../core/interfaces/repositories/inspector.repository.interface';
+import { IWithdrawalRepository } from '../core/interfaces/repositories/withdrawal.repository.interface';
+import { Wallet, WalletOwnerType } from '../models/wallet.model';
+import { ReportRevision } from '../models/report-revision.model';
+import { defaultReportChecklist } from '../domain/reporting/report-checklist';
+
+const available = spawnSync('mongod', ['--version'], { stdio: 'ignore' }).status === 0;
+const integration = available ? describe : describe.skip;
+integration('report MongoDB transactions (isolated local replica set)', () => {
+    let directory: string;
+    let process: ChildProcess;
+    const inspections = new InspectionRepository({} as IInspectorRepository);
+    const wallets = new WalletRepository({} as IWithdrawalRepository);
+    beforeAll(async () => {
+        directory = await mkdtemp(join(tmpdir(), 'inspecto-report-tests-'));
+        const server = createServer(); await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const address = server.address(); if (!address || typeof address === 'string') throw new Error('No test port');
+        const port = address.port; await new Promise<void>(resolve => server.close(() => resolve()));
+        process = spawn('mongod', ['--dbpath', directory, '--port', String(port), '--bind_ip', '127.0.0.1', '--replSet', 'inspectoTest', '--logpath', join(directory, 'mongod.log')], { stdio: 'ignore' });
+        let connected = false;
+        for (let attempt = 0; attempt < 60; attempt++) {
+            try { await mongoose.connect(`mongodb://127.0.0.1:${port}/reporting_test?directConnection=true`, { serverSelectionTimeoutMS: 250 }); connected = true; break; }
+            catch { await new Promise(resolve => setTimeout(resolve, 100)); }
+        }
+        if (!connected) throw new Error('Isolated MongoDB did not start');
+        await mongoose.connection.db!.admin().command({ replSetInitiate: { _id: 'inspectoTest', members: [{ _id: 0, host: `127.0.0.1:${port}` }] } });
+        await mongoose.disconnect();
+        await mongoose.connect(`mongodb://127.0.0.1:${port}/reporting_test?replicaSet=inspectoTest`, { serverSelectionTimeoutMS: 20_000 });
+        await Wallet.init(); await ReportRevision.init();
+    }, 40_000);
+    afterAll(async () => {
+        await mongoose.disconnect();
+        if (process && process.exitCode === null) { const stopped = new Promise<void>(resolve => process.once('exit', () => resolve())); process.kill('SIGTERM'); await stopped; }
+        if (directory) await rm(directory, { recursive: true, force: true });
+    }, 15_000);
+    async function fixture(report: Partial<IInspectionReport> = {}) {
+        return inspectionModel.create({ user: new Types.ObjectId(), inspector: new Types.ObjectId(), vehicle: new Types.ObjectId(), inspectionType: new Types.ObjectId(), location: 'Test', latitude: '0', longitude: '0', phone: '000', date: new Date(), timeSlot: { startTime: '10:00', endTime: '11:00' }, bookingReference: new Types.ObjectId().toString(), confirmAgreement: true, status: 'confirmed', reportChecklist: defaultReportChecklist(), report: { status: 'draft', version: 0, ...report } });
+    }
+    it('allows exactly one competing save for a revision', async () => {
+        const inspection = await fixture();
+        const report: IInspectionReport = { status: ReportStatus.DRAFT, version: 0, additionalNotes: 'saved' };
+        const results = await Promise.all([inspections.saveReport(String(inspection._id), String(inspection.inspector), 0, report), inspections.saveReport(String(inspection._id), String(inspection.inspector), 0, report)]);
+        expect(results.filter(Boolean)).toHaveLength(1);
+        expect((await inspectionModel.findById(inspection._id))?.report?.version).toBe(1);
+    });
+    it('credits earnings exactly once across retries and concurrent attempts', async () => {
+        const inspection = await fixture(); const id = String(inspection._id); const owner = String(inspection.inspector);
+        await Promise.all([wallets.settleInspectionEarnings(id, owner, 200, 50), wallets.settleInspectionEarnings(id, owner, 200, 50)]);
+        await wallets.settleInspectionEarnings(id, owner, 200, 50);
+        const wallet = await Wallet.findOne({ owner, ownerType: WalletOwnerType.INSPECTOR });
+        expect(wallet?.balance).toBe(200);
+        expect(wallet?.transactions.filter(transaction => transaction.reference === id)).toHaveLength(1);
+        expect((await inspectionModel.findById(id))?.payoutSettled).toBe(true);
+    });
+    it('fences obsolete publication attempts', async () => {
+        const inspection = await fixture({ processingToken: 'current', pdfStatus: 'generating' });
+        expect(await inspections.finishReport(String(inspection._id), 'obsolete', 'https://example.com/old.pdf')).toBeNull();
+        await inspections.failReport(String(inspection._id), 'obsolete');
+        expect((await inspectionModel.findById(inspection._id))?.report?.pdfStatus).toBe('generating');
+    });
+    it('archives a completed report atomically and prevents duplicate correction starts', async () => {
+        const inspection = await fixture({ status: ReportStatus.COMPLETED, version: 3, reportPdfUrl: 'https://example.com/v3.pdf' });
+        await inspectionModel.updateOne({ _id: inspection._id }, { status: 'completed' });
+        const revised = await inspections.beginReportRevision(String(inspection._id), String(inspection.inspector), 3, 'Correct mileage');
+        expect(revised?.report?.version).toBe(4); expect(revised?.report?.status).toBe('draft');
+        expect(revised?.publishedReport?.reportPdfUrl).toContain('v3.pdf');
+        expect(await inspections.beginReportRevision(String(inspection._id), String(inspection.inspector), 3, 'Duplicate')).toBeNull();
+        expect(await inspections.listReportRevisions(String(inspection._id))).toHaveLength(1);
+    });
+});

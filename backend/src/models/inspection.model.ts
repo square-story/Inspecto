@@ -1,3 +1,4 @@
+import { ReportChecklist, reportChecklistSchema } from "../domain/reporting/report-checklist";
 import { VersionedReportContent, reportContentSchema } from "../domain/reporting/report-content";
 import mongoose, { Document, ObjectId, Schema } from "mongoose";
 import { TimeSlot } from "./inspector.model";
@@ -57,7 +58,9 @@ export interface IInspectionInput {
     notes?: string;
     version: number;              // For optimistic locking
     report?: IInspectionReport;
+    publishedReport?: IInspectionReport;
     payoutSettled?: boolean;
+    reportChecklist?: ReportChecklist;
 }
 
 export interface IInspectionDocument extends IInspectionInput, Document { }
@@ -98,6 +101,8 @@ const InspectionSchema: Schema = new Schema<IInspectionDocument>(
             type: Number,
             default: 0
         },
+        reportChecklist: { type: Schema.Types.Mixed, validate: { validator: (value: unknown) => value === undefined || reportChecklistSchema.safeParse(value).success, message: 'Invalid report checklist' } },
+        publishedReport: { type: Schema.Types.Mixed },
         payoutSettled: { type: Boolean, default: false },
         report: {
             pdfStatus: { type: String, enum: ['pending', 'generating', 'ready', 'failed'] },

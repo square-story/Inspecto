@@ -49,6 +49,9 @@ export const reportContentSchema = z.object({
         category: z.enum(['overview', 'defect', 'measurement', 'dashboard', 'document']).optional(),
     }).strict()).max(100),
 }).strict().superRefine((content, ctx) => {
+    if (Buffer.byteLength(JSON.stringify(content), 'utf8') > 2 * 1024 * 1024) {
+        ctx.addIssue({ code: 'custom', message: 'Report content exceeds the 2 MB metadata limit' });
+    }
     const ids = new Set<string>();
     const unique = (value: string) => {
         if (ids.has(value)) ctx.addIssue({ code: 'custom', message: `Duplicate identifier: ${value}` });

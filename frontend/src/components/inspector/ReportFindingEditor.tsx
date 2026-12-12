@@ -6,14 +6,14 @@ import { Label } from '@/components/ui/label';
 import { ReportTextField, ReportSelect } from './ReportFields';
 import { ReportFormValues, newFinding } from '@/features/inspection/report-form';
 
-function Finding({ sectionIndex, index, remove }: { sectionIndex: number; index: number; remove: () => void }) {
+function Finding({ sectionIndex, index, remove, required }: { sectionIndex: number; index: number; remove: () => void; required: boolean }) {
     const { control, setValue, getValues } = useFormContext<ReportFormValues>();
     const path = `content.sections.${sectionIndex}.findings.${index}` as const;
     const finding = useWatch({ control, name: path });
     const photos = useWatch({ control, name: 'content.photos' });
     const measurements = useFieldArray({ control, name: `${path}.measurements`, keyName: 'fieldKey' });
     return <Card>
-        <CardHeader><CardTitle>{finding.title || 'Finding'}</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{finding.title || 'Finding'}{required ? ' (required check)' : ''}</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-4">
             <ReportTextField name={`${path}.title`} label="Component or finding" />
             <ReportTextField name={`${path}.location`} label="Vehicle location" />
@@ -43,18 +43,18 @@ function Finding({ sectionIndex, index, remove }: { sectionIndex: number; index:
                 }} /><Label htmlFor={`${finding.id}-${photo.id}`}>Photo {photoIndex + 1}: {photo.caption || 'No caption'}</Label>
             </div>)}</fieldset>}
         </CardContent>
-        <CardFooter><Button type="button" variant="outline" onClick={remove}>Remove finding</Button></CardFooter>
+        <CardFooter><Button type="button" variant="outline" disabled={required} onClick={remove}>Remove finding</Button></CardFooter>
     </Card>;
 }
-export function ReportSectionEditor({ index, remove }: { index: number; remove: () => void }) {
+export function ReportSectionEditor({ index, remove, requiredIds = [] }: { index: number; remove: () => void; requiredIds?: string[] }) {
     const { control } = useFormContext<ReportFormValues>();
     const findings = useFieldArray({ control, name: `content.sections.${index}.findings`, keyName: 'fieldKey' });
     return <section className="flex flex-col gap-4" aria-label={`Inspection section ${index + 1}`}>
         <ReportTextField name={`content.sections.${index}.title`} label={`Section ${index + 1}`} />
-        {findings.fields.map((finding, findingIndex) => <Finding key={finding.fieldKey} sectionIndex={index} index={findingIndex} remove={() => findings.remove(findingIndex)} />)}
+        {findings.fields.map((finding, findingIndex) => <Finding key={finding.fieldKey} sectionIndex={index} index={findingIndex} required={requiredIds.includes(finding.id)} remove={() => findings.remove(findingIndex)} />)}
         <div className="flex flex-wrap gap-3">
             <Button type="button" variant="outline" disabled={findings.fields.length >= 100} onClick={() => findings.append(newFinding())}>Add finding</Button>
-            <Button type="button" variant="outline" onClick={remove}>Remove section</Button>
+            <Button type="button" variant="outline" disabled={findings.fields.some(finding => requiredIds.includes(finding.id))} onClick={remove}>Remove section</Button>
         </div>
     </section>;
 }

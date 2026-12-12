@@ -117,13 +117,13 @@ export default function InspectionTable() {
       header: "Actions",
       cell: ({ row }) => (
         <div className="text-right flex justify-end gap-2">
-          {row.getValue("status") === "confirmed" && (
+          {["confirmed", "completed"].includes(row.getValue("status")) && (
             <Button
               variant="default"
               size="sm"
               onClick={() => navigate(`${row.original._id}`)}
             >
-              Complete Report
+              {row.getValue("status") === "completed" ? "View report" : "Complete report"}
             </Button>
           )}
           <Button

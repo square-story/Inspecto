@@ -1,9 +1,11 @@
+import type { ReportChecklist } from "./report-checklist";
 import type { ReportContent } from "./report-content";
 import { IInspector } from "@/types/inspector";
 import { UserState } from "../user/userSlice";
 import { Vehicle } from "../vehicle/vehicleSlice";
 
 export interface IInspectionType {
+    reportChecklist?: ReportChecklist;
     _id: string;
     name: string;
     price: number;
@@ -34,6 +36,7 @@ export interface TimeSlot{
 }
 
 export interface IInspectionReport {
+    processingStartedAt?: string;
     pdfStatus?: 'pending' | 'generating' | 'ready' | 'failed';
     formatVersion?: 1 | 2;
     content?: ReportContent;
@@ -57,6 +60,7 @@ export interface IInspectionReport {
 }
 
 export interface Inspection {
+    reportChecklist?: ReportChecklist;
     _id: string,
     location: string;
     latitude: string;

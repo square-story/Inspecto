@@ -29,7 +29,7 @@ describe('report access', () => {
     });
     it('allows only the owning user and assigned inspector to read', async () => {
         const { service, inspection, user, inspector } = setup();
-        await expect(service.getInspectionForViewer('inspection', user, 'user')).resolves.toBe(inspection);
+        await expect(service.getInspectionForViewer('inspection', user, 'user')).resolves.toMatchObject({ _id: inspection._id });
         await expect(service.getInspectionForViewer('inspection', inspector, 'inspector')).resolves.toBe(inspection);
         await expect(service.getInspectionForViewer('inspection', 'other', 'user')).rejects.toThrow('access denied');
         await expect(service.getInspectionForViewer('inspection', user, 'inspector')).rejects.toThrow('access denied');
@@ -39,5 +39,17 @@ describe('report access', () => {
         jest.spyOn(service, 'getInspectionById').mockResolvedValue(null);
         await expect(service.getInspectionForViewer('inspection', inspector, 'inspector')).resolves.toBeNull();
         await expect(service.prepareReport('inspection', inspector, {}, true)).rejects.toThrow('not found');
+    });
+});
+
+describe('customer report visibility', () => {
+    it('keeps correction drafts private while serving the last published report', async () => {
+        const { service, inspection, user } = setup();
+        inspection.set('report', { status: 'draft', version: 4, additionalNotes: 'Private work in progress' });
+        inspection.set('publishedReport', { status: 'completed', version: 3, additionalNotes: 'Published notes' });
+        const result = await service.getInspectionForViewer('inspection', user, 'user');
+        expect(result?.report?.version).toBe(3);
+        expect(result?.publishedReport).toBeUndefined();
+        expect(inspection.report?.version).toBe(4);
     });
 });

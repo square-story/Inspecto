@@ -1,3 +1,7 @@
+import { INotificationService } from "../core/interfaces/services/notification.service.interface";
+import { NotificationType } from "../models/notification.model";
+import { IReportRevision } from "../models/report-revision.model";
+import { assertRequiredChecklist } from "../domain/reporting/report-checklist";
 import { randomUUID } from 'crypto';
 import { inject, injectable } from 'inversify';
 import { Types } from 'mongoose';
@@ -16,7 +20,23 @@ export class ReportService implements IReportService {
     constructor(
         @inject(TYPES.InspectionRepository) private inspections: IInspectionRepository,
         @inject(TYPES.PaymentService) private payments: IPaymentService,
+        @inject(TYPES.NotificationService) private notifications?: INotificationService,
     ) {}
+
+    async startRevision(id: string, inspectorId: string, expectedVersion: number, reason: string) {
+        if (!Types.ObjectId.isValid(id) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || typeof reason !== 'string' || !reason.trim() || reason.length > 2000) throw new ServiceError('Provide a valid report version and correction reason');
+        const inspection = await this.inspections.beginReportRevision(id, inspectorId, expectedVersion, reason.trim());
+        if (!inspection?.report) throw new ServiceError('Report changed or cannot be revised. Reload and try again.', undefined, 409);
+        return inspection.report;
+    }
+
+    async history(id: string, viewerId: string, role: string): Promise<IReportRevision[]> {
+        if (!Types.ObjectId.isValid(id)) throw new ServiceError('Invalid inspection ID');
+        const inspection = await this.inspections.findById(new Types.ObjectId(id));
+        const owner = role === 'inspector' ? inspection?.inspector : role === 'user' ? inspection?.user : undefined;
+        if (!owner || String((owner as unknown as { _id: Types.ObjectId })._id) !== viewerId) throw new ServiceError('Inspection access denied', undefined, 403);
+        return this.inspections.listReportRevisions(id);
+    }
 
     async write(id: string, inspectorId: string, input: unknown, isDraft: boolean, expectedVersion: number): Promise<IReportWriteResult> {
         if (!Types.ObjectId.isValid(id) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 0) {
@@ -28,6 +48,7 @@ export class ReportService implements IReportService {
         }
         if (inspection.report?.status === ReportStatus.COMPLETED) throw new ServiceError('Report already submitted', undefined, 409);
         const prepared = prepareReportWrite(input, isDraft, inspection.report);
+        if (!isDraft && prepared.content && inspection.reportChecklist) assertRequiredChecklist(prepared.content, inspection.reportChecklist);
         const token = randomUUID();
         const claimed = await this.inspections.saveReport(id, inspectorId, expectedVersion, {
             ...prepared,
@@ -43,9 +64,16 @@ export class ReportService implements IReportService {
             const buffer = await generateInspectionPDF(inspection);
             const pdfUrl = await uploadToCloudinary(buffer, `inspection_reports/${id}_v${claimed.report.version}_${token}`, 'pdf');
             if (!pdfUrl) throw new Error('PDF upload failed');
-            await this.payments.processInspectionPayment(id);
+            if (!inspection.payoutSettled) await this.payments.processInspectionPayment(id);
             const completed = await this.inspections.finishReport(id, token, pdfUrl);
             if (!completed?.report) throw new ServiceError('Publication was replaced by a newer request', undefined, 409);
+            if (this.notifications) {
+                // Delivery must not roll back a published report or repeat a financial settlement.
+                await Promise.allSettled([
+                    this.notifications.createAndSendNotification(inspectorId, 'Inspector', NotificationType.INSPECTION_COMPLETED, 'Report published', `Report ${inspection.bookingReference} is ready`, { inspectionId: id }),
+                    this.notifications.createAndSendNotification(String((inspection.user as unknown as { _id: Types.ObjectId })._id), 'User', NotificationType.INSPECTION_COMPLETED, 'Inspection report ready', `Your report ${inspection.bookingReference} is ready to view`, { inspectionId: id }),
+                ]);
+            }
             return { report: completed.report, pdfUrl };
         } catch (error) {
             await this.inspections.failReport(id, token);

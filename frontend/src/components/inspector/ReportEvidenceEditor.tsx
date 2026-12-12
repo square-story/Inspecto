@@ -23,7 +23,7 @@ async function compressPhoto(file: File): Promise<Blob> {
         return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Image processing failed')), 'image/jpeg', 0.9));
     } finally { bitmap.close(); }
 }
-export function ReportEvidenceEditor({ onPendingChange }: { onPendingChange: (pending: boolean) => void }) {
+export function ReportEvidenceEditor({ onPendingChange, suggestedPhotos }: { suggestedPhotos?: string[]; onPendingChange: (pending: boolean) => void }) {
     const { control, getValues, setValue } = useFormContext<ReportFormValues>();
     const photos = useFieldArray({ control, name: 'content.photos', keyName: 'fieldKey' });
     const values = useWatch({ control, name: 'content.photos' });
@@ -68,7 +68,7 @@ export function ReportEvidenceEditor({ onPendingChange }: { onPendingChange: (pe
     }
     return <section className="flex flex-col gap-4" aria-label="Photo evidence">
         <h2>Photo evidence ({photos.fields.length}/100)</h2>
-        <p>Suggested coverage: front, rear, both sides, dashboard, odometer, engine bay, and each tire. Link relevant photos to findings below.</p>
+        <p>Suggested coverage: {(suggestedPhotos ?? ['Front', 'Rear', 'Both sides', 'Dashboard', 'Odometer', 'Engine bay', 'Each tire']).join(', ')}. Link relevant photos to findings below.</p>
         <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2"><Label htmlFor="report-camera">Take photo</Label><Input id="report-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={busy} onChange={event => { select(event.target.files); event.target.value = ''; }} /></div>
             <div className="flex flex-col gap-2"><Label htmlFor="report-attach">Attach photos</Label><Input id="report-attach" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={event => { select(event.target.files); event.target.value = ''; }} /></div>

@@ -1,3 +1,4 @@
+import { customerInspection } from "../../domain/reporting/customer-report";
 import { inject, injectable } from "inversify";
 import bcrypt from 'bcrypt'
 import { IUserService } from "../../core/interfaces/services/user.service.interface";
@@ -107,8 +108,8 @@ export class UserService implements IUserService {
                 throw new ServiceError('User not found');
             }
 
-            const upcomingInspections = await this._inspectionRepository.getUpcomingInspectionsByUser(userId);
-            const completedInspections = await this._inspectionRepository.getCompletedInspectionsByUser(userId);
+            const upcomingInspections = (await this._inspectionRepository.getUpcomingInspectionsByUser(userId)).map(customerInspection);
+            const completedInspections = (await this._inspectionRepository.getCompletedInspectionsByUser(userId)).map(customerInspection);
             const myVehicles = await this._vehicleRepository.findVehiclesByUser(userId);
 
             return {

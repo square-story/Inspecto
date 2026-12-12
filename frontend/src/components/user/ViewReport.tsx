@@ -1,3 +1,4 @@
+import { ReportHistory } from '@/components/reports/ReportHistory';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -39,7 +40,7 @@ export default function UserReportPage() {
         <Button variant="ghost" onClick={() => navigate(-1)}>Back</Button>
         {error && <p role="alert">{error}</p>}
         {inspection && <><Card><CardHeader><CardTitle>Vehicle inspection report</CardTitle><CardDescription>{inspection.bookingReference} · {inspection.vehicle?.make} {inspection.vehicle?.vehicleModel} · {inspection.vehicle?.registrationNumber}</CardDescription></CardHeader></Card>
-            {inspection.report?.status === 'completed' ? <><Button disabled={!inspection.report.reportPdfUrl || downloading} onClick={() => void download()}>{downloading ? 'Opening PDF…' : 'Open PDF report'}</Button><ReportDocument report={inspection.report} /></> : <p>Your report will appear here when the inspector submits it.</p>}
+            {inspection.report?.status === 'completed' ? <><Button disabled={!inspection.report.reportPdfUrl || downloading} onClick={() => void download()}>{downloading ? 'Opening PDF…' : 'Open PDF report'}</Button><ReportDocument report={inspection.report} /><ReportHistory inspectionId={inspection._id} version={inspection.report.version} /></> : <p>Your report will appear here when the inspector submits it.</p>}
         </>}
     </div>;
 }

@@ -1,3 +1,4 @@
+import { reportChecklistSchema } from "../domain/reporting/report-checklist";
 import { inject, injectable } from "inversify";
 import { IInspectionTypeDocument, IInspectionTypeInput } from "../models/inspection-type.model";
 import { IInspectionTypeService } from "../core/interfaces/services/inspection-type.service.interface";
@@ -15,6 +16,11 @@ export class InspectionTypeService implements IInspectionTypeService {
 
     async createInspectionType(data: IInspectionTypeInput): Promise<IInspectionTypeDocument> {
         try {
+            if (data.reportChecklist) {
+                const parsed = reportChecklistSchema.safeParse(data.reportChecklist);
+                if (!parsed.success) throw new ServiceError(parsed.error.issues[0].message, 'reportChecklist');
+                data.reportChecklist = { ...parsed.data, version: 1 };
+            }
             return await this._inspectionTypeRepository.create(data);
         } catch (error) {
             if (error instanceof Error) {
@@ -26,6 +32,12 @@ export class InspectionTypeService implements IInspectionTypeService {
 
     async updateInspectionType(id: string, data: IInspectionTypeInput): Promise<IInspectionTypeDocument | null> {
         try {
+            if (data.reportChecklist) {
+                const parsed = reportChecklistSchema.safeParse(data.reportChecklist);
+                if (!parsed.success) throw new ServiceError(parsed.error.issues[0].message, 'reportChecklist');
+                const existing = await this._inspectionTypeRepository.findById(new Types.ObjectId(id));
+                data.reportChecklist = { ...parsed.data, version: (existing?.reportChecklist?.version ?? 0) + 1 };
+            }
             return await this._inspectionTypeRepository.update(new Types.ObjectId(id), data);
         } catch (error) {
             if (error instanceof Error) {

@@ -1,3 +1,4 @@
+import { ReportChecklist, reportChecklistSchema } from "../domain/reporting/report-checklist";
 import mongoose, { Document, Schema } from "mongoose";
 
 export interface IInspectionTypeFeature{
@@ -5,6 +6,7 @@ export interface IInspectionTypeFeature{
 }
 
 export interface IInspectionTypeInput {
+    reportChecklist?: ReportChecklist;
     name: string;
     price: number;
     platformFee: number;
@@ -17,6 +19,7 @@ export interface IInspectionTypeDocument extends IInspectionTypeInput, Document 
 
 const InspectionTypeSchema: Schema = new Schema<IInspectionTypeDocument>(
     {
+        reportChecklist: { type: Schema.Types.Mixed, validate: { validator: (value: unknown) => value === undefined || reportChecklistSchema.safeParse(value).success, message: 'Invalid report checklist' } },
         name: { type: String, required: true, unique: true },
         price: { type: Number, required: true },
         platformFee: { type: Number, required: true },

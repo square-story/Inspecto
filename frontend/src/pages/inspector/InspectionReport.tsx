@@ -1,3 +1,5 @@
+import { ReportCorrection } from '@/components/inspector/ReportCorrection';
+import { ReportHistory } from '@/components/reports/ReportHistory';
 import { ReportDocument } from '@/components/reports/ReportDocument';
 import { ReportStatus } from '@/features/inspection/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -92,12 +94,18 @@ export default function InspectionReportPage() {
     }
     if (loading) return <Skeleton className="h-64 w-full" />;
     if (loadError || !inspection) return <p role="alert">{loadError || 'Inspection not found'}</p>;
-    const readOnly = inspection.report?.status === 'completed' || inspection.report?.pdfStatus === 'generating';
+    const readOnly = inspection.report?.status === 'completed' || (inspection.report?.pdfStatus === 'generating' && (!inspection.report.processingStartedAt || Date.now() - new Date(inspection.report.processingStartedAt).getTime() < 10 * 60_000));
+    if (inspection.report?.status === 'completed') return <div className="container mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
+        <Button variant="ghost" onClick={() => navigate('/inspector/dashboard/inspection')}>Back to inspections</Button>
+        <ReportDocument report={inspection.report} />
+        <ReportCorrection inspectionId={inspection._id} version={inspection.report.version} onStarted={report => { version.current = report.version; const updated = { ...inspection, report }; setInspection(updated); form.reset(initialReport(updated)); setSaveState('Correction draft started'); }} />
+        <ReportHistory inspectionId={inspection._id} version={inspection.report.version} />
+    </div>;
     return <div className="container mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
         <Button variant="ghost" onClick={() => { if (!dirty || window.confirm('Leave this report? Unsaved changes may be lost.')) navigate('/inspector/dashboard/inspection'); }}>Back to inspections</Button>
         <Card><CardHeader><CardTitle>Inspection report</CardTitle><CardDescription>{inspection.bookingReference} · {inspection.vehicle?.make} {inspection.vehicle?.vehicleModel} · {inspection.vehicle?.registrationNumber}</CardDescription></CardHeader>
             <CardContent><p role="status" aria-live="polite">{saveState}</p><p>Record observations and link evidence to each finding. Drafts save automatically after five seconds when valid.</p></CardContent>
-            <CardFooter className="flex flex-wrap gap-2"><Button variant="outline" onClick={recover} disabled={readOnly || saving}>Restore local draft</Button>{conflict && <Button onClick={() => window.location.reload()}>Reload saved report</Button>}</CardFooter>
+            <CardFooter className="flex flex-wrap gap-2"><Button variant="outline" onClick={recover} disabled={readOnly || saving}>Restore local draft</Button>{(conflict || inspection.report?.pdfStatus === 'generating') && <Button onClick={() => window.location.reload()}>Reload saved report</Button>}</CardFooter>
         </Card>
         <FormProvider {...form}><form onSubmit={form.handleSubmit(review, () => { setIssues(['Complete the highlighted fields before reviewing.']); setReviewing(false); })} className="flex flex-col gap-6">
             <fieldset disabled={readOnly || saving || conflict} className="flex flex-col gap-6">
@@ -106,8 +114,8 @@ export default function InspectionReportPage() {
                     <ReportSelect name="fuelLevel" label="Fuel level" options={[['empty', 'Empty'], ['quarter', 'Quarter'], ['half', 'Half'], ['threequarters', 'Three quarters'], ['full', 'Full']]} />
                     <ReportSelect name="passedInspection" label="Overall assessment" options={[['true', 'Passed'], ['false', 'Failed']]} />
                 </CardContent></Card>
-                <ReportEvidenceEditor onPendingChange={setPendingUploads} />
-                {sections.fields.map((section, index) => <ReportSectionEditor key={section.fieldKey} index={index} remove={() => sections.remove(index)} />)}
+                <ReportEvidenceEditor suggestedPhotos={inspection.reportChecklist?.suggestedPhotos} onPendingChange={setPendingUploads} />
+                {sections.fields.map((section, index) => <ReportSectionEditor key={section.fieldKey} index={index} requiredIds={inspection.reportChecklist?.sections.flatMap(section => section.items.filter(item => item.required).map(item => item.id))} remove={() => sections.remove(index)} />)}
                 <Button type="button" variant="outline" disabled={sections.fields.length >= 30} onClick={() => sections.append({ id: crypto.randomUUID(), title: 'Additional checks', findings: [] })}>Add section</Button>
                 <ReportTextField name="additionalNotes" label="General notes and limitations" multiline />
                 <ReportTextField name="recommendations" label="Overall recommendations" multiline />

@@ -68,7 +68,7 @@ export class InspectionController implements IInspectionController {
                 });
             }
 
-            if (Object.keys(req.body).some(key => key === 'report' || key.startsWith('report.') || key.startsWith('$'))) {
+            if (Object.keys(req.body).some(key => key.startsWith('report') || key.startsWith('publishedReport') || key === 'payoutSettled' || key.startsWith('$'))) {
                 throw new ServiceError('Use the report endpoint to write report data', 'report');
             }
             const updateData: Partial<IInspectionInput> = req.body;
@@ -238,6 +238,24 @@ export class InspectionController implements IInspectionController {
                     message: RESPONSE_MESSAGES.ERROR.INTERNAL_SERVER_ERROR,
                 });
             }
+        }
+    }
+
+    startReportRevision = async (req: Request, res: Response): Promise<void> => {
+        try {
+            const report = await this._reportService.startRevision(req.params.inspectionId, req.user?.userId ?? '', req.body.expectedVersion, req.body.reason);
+            res.status(HTTP_STATUS.OK).json({ success: true, report });
+        } catch (error) {
+            res.status(error instanceof ServiceError ? error.statusCode : 500).json({ success: false, message: error instanceof ServiceError ? error.message : 'Unable to start report correction' });
+        }
+    }
+
+    reportHistory = async (req: Request, res: Response): Promise<void> => {
+        try {
+            const revisions = await this._reportService.history(req.params.inspectionId, req.user?.userId ?? '', req.user?.role ?? '');
+            res.status(HTTP_STATUS.OK).json({ success: true, revisions });
+        } catch (error) {
+            res.status(error instanceof ServiceError ? error.statusCode : 500).json({ success: false, message: error instanceof ServiceError ? error.message : 'Unable to load report history' });
         }
     }
 
