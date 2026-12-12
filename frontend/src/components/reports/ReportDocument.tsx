@@ -1,3 +1,4 @@
+import { ReportDamageMap } from './ReportDamageMap';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import type { IInspectionReport } from '@/features/inspection/types';
@@ -14,7 +15,7 @@ export function ReportDocument({ report }: { report: IInspectionReport }) {
     const linked = new Set(findings.flatMap(finding => finding.photoIds));
     const photo = (id: string) => {
         const item = content.photos.find(photo => photo.id === id);
-        return item ? <figure key={id} className="flex flex-col gap-2"><ReportPhotoImage publicId={item.publicId} caption={item.caption} /><figcaption>Photo {content.photos.indexOf(item) + 1}: {item.caption || 'No caption'}{item.location ? ` · ${item.location}` : ''}</figcaption></figure> : null;
+        return item ? <figure key={id} className="flex flex-col gap-2"><ReportPhotoImage publicId={item.publicId} caption={item.caption} />{item.originalPublicId && <details><summary>Original evidence</summary><ReportPhotoImage publicId={item.originalPublicId} caption="Original evidence" /></details>}<figcaption>Photo {content.photos.indexOf(item) + 1}: {item.caption || 'No caption'}{item.location ? ` · ${item.location}` : ''}</figcaption></figure> : null;
     };
     return <div className="flex flex-col gap-6">
         <Card><CardHeader><CardTitle>Inspection summary</CardTitle></CardHeader><CardContent className="flex flex-col gap-3">
@@ -26,6 +27,7 @@ export function ReportDocument({ report }: { report: IInspectionReport }) {
         </CardContent></Card>
         {limitations.length > 0 && <Card><CardHeader><CardTitle>Inspection limitations</CardTitle></CardHeader><CardContent><ul className="flex list-disc flex-col gap-2 pl-5">{limitations.map(item => <li key={item.id}><a href={`#finding-${item.id}`}>{item.sectionTitle} / {item.title}</a>: {label(item.outcome)}{item.reason ? ` — ${item.reason}` : ''}</li>)}</ul></CardContent></Card>}
         {actions.length > 0 && <Card><CardHeader><CardTitle>Recommended actions</CardTitle></CardHeader><CardContent><ol className="flex list-decimal flex-col gap-3 pl-5">{actions.map(item => <li key={item.id}><a href={`#finding-${item.id}`}>{item.sectionTitle} / {item.title}</a> · {item.severity ? label(item.severity) : 'Action recorded'}<p className="whitespace-pre-wrap break-words">{item.recommendedAction || item.observation}</p></li>)}</ol></CardContent></Card>}
+        {findings.some(finding => finding.damageLocation) && <Card><CardHeader><CardTitle>Damage locations</CardTitle></CardHeader><CardContent><ReportDamageMap markers={findings.flatMap(finding => finding.damageLocation ? [{ id: finding.id, title: `${finding.sectionTitle} / ${finding.title}`, ...finding.damageLocation }] : [])} /></CardContent></Card>}
         <nav aria-label="Report sections" className="flex flex-wrap gap-4">{content.sections.map(section => <a key={section.id} href={`#section-${section.id}`} className="underline">{section.title}</a>)}</nav>
         {content.sections.map(section => <section key={section.id} id={`section-${section.id}`} className="flex scroll-mt-4 flex-col gap-4"><h2>{section.title}</h2>
             {section.findings.map(finding => <Card key={finding.id} id={`finding-${finding.id}`}>

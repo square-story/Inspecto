@@ -12,6 +12,7 @@ export const reportContentSchema = z.object({
             id,
             title: z.string().trim().min(1).max(160),
             location: z.string().trim().max(200).optional(),
+            damageLocation: z.object({ x: z.number().finite().min(0).max(100), y: z.number().finite().min(0).max(100) }).strict().optional(),
             outcome: z.enum(['pending', 'assessed', 'not_inspected', 'not_applicable']),
             condition: condition.optional(),
             reason: text.optional(),
@@ -44,6 +45,8 @@ export const reportContentSchema = z.object({
     photos: z.array(z.object({
         id,
         publicId: z.string().trim().min(1).max(500).regex(/^[a-zA-Z0-9_./-]+$/).refine(value => !value.split('/').includes('..'), 'Invalid image reference'),
+        originalPublicId: z.string().trim().min(1).max(500).regex(/^[a-zA-Z0-9_./-]+$/).refine(value => !value.split('/').includes('..')).optional(),
+        shot: z.string().trim().max(160).optional(),
         caption: z.string().trim().max(500).optional(),
         location: z.string().trim().max(200).optional(),
         category: z.enum(['overview', 'defect', 'measurement', 'dashboard', 'document']).optional(),

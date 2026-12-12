@@ -11,12 +11,15 @@ export interface ReportMeasurement {
 export interface ReportPhoto {
     id: string;
     publicId: string;
+    shot?: string;
+    originalPublicId?: string;
     caption?: string;
     location?: string;
     category?: 'overview' | 'defect' | 'measurement' | 'dashboard' | 'document';
 }
 
 export interface ReportFinding {
+    damageLocation?: { x: number; y: number };
     id: string;
     title: string;
     location?: string;

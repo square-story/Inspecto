@@ -85,3 +85,21 @@ describe('report foundation', () => {
         expect(reportContentSchema.safeParse({ ...content(), unexpected: true }).success).toBe(false);
     });
 });
+
+describe('visual evidence metadata', () => {
+    it('retains original references and bounded damage locations', () => {
+        const data = content();
+        data.photos[0].originalPublicId = 'inspections/original';
+        data.photos[0].shot = 'Front';
+        data.sections[0].findings[0].damageLocation = { x: 25, y: 75 };
+        expect(reportContentSchema.parse(data)).toEqual(data);
+        data.sections[0].findings[0].damageLocation.x = 101;
+        expect(reportContentSchema.safeParse(data).success).toBe(false);
+    });
+    it('rejects external and traversal image references', () => {
+        const data = content(); data.photos[0].publicId = 'https://example.com/image';
+        expect(reportContentSchema.safeParse(data).success).toBe(false);
+        data.photos[0].publicId = 'images/../private';
+        expect(reportContentSchema.safeParse(data).success).toBe(false);
+    });
+});

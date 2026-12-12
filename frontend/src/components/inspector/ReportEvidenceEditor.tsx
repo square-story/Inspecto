@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { PhotoAnnotator } from './PhotoAnnotator';
+import { forwardRef, useEffect, useState, useRef, useImperativeHandle } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
-import axios from 'axios';
+import { uploadReportPhoto } from '@/features/inspection/report-upload';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -9,40 +10,31 @@ import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
 import type { ReportFormValues } from '@/features/inspection/report-form';
 import { ReportTextField, ReportSelect } from './ReportFields';
 
-interface UploadEntry { id: string; file: File; progress: number; error?: string; }
-async function compressPhoto(file: File): Promise<Blob> {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    try {
-        const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        const context = canvas.getContext('2d');
-        if (!context) throw new Error('Image processing unavailable');
-        context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Image processing failed')), 'image/jpeg', 0.9));
-    } finally { bitmap.close(); }
-}
-export function ReportEvidenceEditor({ onPendingChange, suggestedPhotos }: { suggestedPhotos?: string[]; onPendingChange: (pending: boolean) => void }) {
+export interface ReportEvidenceHandle { open: (findingId: string, mode: 'camera' | 'attach') => void; }
+interface UploadEntry { findingId?: string; id: string; file: File; progress: number; error?: string; }
+export const ReportEvidenceEditor = forwardRef<ReportEvidenceHandle, { suggestedPhotos?: string[]; onPendingChange: (pending: boolean) => void }>(function ReportEvidenceEditor({ onPendingChange, suggestedPhotos }, ref) {
     const { control, getValues, setValue } = useFormContext<ReportFormValues>();
     const photos = useFieldArray({ control, name: 'content.photos', keyName: 'fieldKey' });
     const values = useWatch({ control, name: 'content.photos' });
+    const capture = useRef<HTMLInputElement>(null);
+    const attach = useRef<HTMLInputElement>(null);
+    const target = useRef<string>();
     const [queue, setQueue] = useState<UploadEntry[]>([]);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
-    useEffect(() => onPendingChange(busy || queue.length > 0), [busy, queue.length, onPendingChange]);
+    const [annotating, setAnnotating] = useState<string>();
+    useImperativeHandle(ref, () => ({ open: (findingId, mode) => { if (busy || annotating) return; target.current = findingId; (mode === 'camera' ? capture : attach).current?.click(); } }), [busy, annotating]);
+    useEffect(() => onPendingChange(busy || queue.length > 0 || !!annotating), [busy, queue.length, annotating, onPendingChange]);
     async function upload(entries: UploadEntry[]) {
         setBusy(true);
         for (const entry of entries) {
+            setQueue(current => current.map(item => item.id === entry.id ? { ...item, error: undefined, progress: 0 } : item));
             try {
-                const blob = await compressPhoto(entry.file);
-                const data = new FormData(); data.append('file', blob, `${entry.id}.jpg`); data.append('upload_preset', import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET);
-                const response = await axios.post<{ public_id: string }>(`https://api.cloudinary.com/v1_1/${import.meta.env.VITE_CLOUDINARY_CLOUD_NAME}/image/upload`, data, {
-                    timeout: 60_000,
-                    onUploadProgress: progress => setQueue(current => current.map(item => item.id === entry.id ? { ...item, progress: Math.round(progress.loaded / (progress.total || progress.loaded) * 100) } : item)),
-                });
-                if (!response.data.public_id) throw new Error('Upload returned no image reference');
-                photos.append({ id: entry.id, publicId: response.data.public_id, caption: entry.file.name, category: 'overview' });
+                const publicId = await uploadReportPhoto(entry.file, progress => setQueue(current => current.map(item => item.id === entry.id ? { ...item, progress } : item)));
+                photos.append({ id: entry.id, publicId, caption: entry.file.name, category: 'overview' });
+                if (entry.findingId) getValues('content.sections').forEach((section, sectionIndex) => section.findings.forEach((finding, findingIndex) => {
+                    if (finding.id === entry.findingId) setValue(`content.sections.${sectionIndex}.findings.${findingIndex}.photoIds`, [...finding.photoIds, entry.id], { shouldDirty: true });
+                }));
                 setQueue(current => current.filter(item => item.id !== entry.id));
             } catch {
                 setQueue(current => current.map(item => item.id === entry.id ? { ...item, error: 'Upload failed. Retry or remove this file.' } : item));
@@ -50,13 +42,13 @@ export function ReportEvidenceEditor({ onPendingChange, suggestedPhotos }: { sug
         }
         setBusy(false);
     }
-    function select(files: FileList | null) {
+    function select(files: FileList | null, findingId?: string) {
         if (!files || busy) return;
         const selected = Array.from(files);
         if (selected.length + photos.fields.length + queue.length > 100) { setMessage('A report can contain up to 100 photos.'); return; }
         if (selected.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)) { setMessage('Choose JPEG, PNG, or WebP images up to 10 MB each.'); return; }
         setMessage('');
-        const entries = selected.map(file => ({ id: crypto.randomUUID(), file, progress: 0 }));
+        const entries = selected.map(file => ({ id: crypto.randomUUID(), file, progress: 0, findingId }));
         setQueue(current => [...current, ...entries]); void upload(entries);
     }
     function remove(index: number) {
@@ -67,12 +59,15 @@ export function ReportEvidenceEditor({ onPendingChange, suggestedPhotos }: { sug
         photos.remove(index);
     }
     return <section className="flex flex-col gap-4" aria-label="Photo evidence">
+        <input ref={capture} hidden type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={event => { select(event.target.files, target.current); event.target.value = ''; }} />
+        <input ref={attach} hidden type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { select(event.target.files, target.current); event.target.value = ''; }} />
         <h2>Photo evidence ({photos.fields.length}/100)</h2>
         <p>Suggested coverage: {(suggestedPhotos ?? ['Front', 'Rear', 'Both sides', 'Dashboard', 'Odometer', 'Engine bay', 'Each tire']).join(', ')}. Link relevant photos to findings below.</p>
         <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2"><Label htmlFor="report-camera">Take photo</Label><Input id="report-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={busy} onChange={event => { select(event.target.files); event.target.value = ''; }} /></div>
             <div className="flex flex-col gap-2"><Label htmlFor="report-attach">Attach photos</Label><Input id="report-attach" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={event => { select(event.target.files); event.target.value = ''; }} /></div>
         </div>
+        {suggestedPhotos && <p>Photo coverage: {suggestedPhotos.filter(shot => values.some(photo => photo.shot === shot)).length}/{suggestedPhotos.length}. Missing: {suggestedPhotos.filter(shot => !values.some(photo => photo.shot === shot)).join(', ') || 'None'}.</p>}
         <p>Up to 100 photos, 10 MB per file. Images are resized to 1920 pixels for reporting; check small measurements remain readable.</p>
         {message && <p role="alert">{message}</p>}
         {queue.map(entry => <div key={entry.id} role="status" className="flex flex-wrap items-center gap-3">
@@ -81,12 +76,27 @@ export function ReportEvidenceEditor({ onPendingChange, suggestedPhotos }: { sug
         </div>)}
         <div className="grid gap-4 md:grid-cols-2">{photos.fields.map((photo, index) => <Card key={photo.fieldKey}>
             <CardHeader><CardTitle>Photo {index + 1}</CardTitle></CardHeader>
-            <CardContent className="flex flex-col gap-3"><ReportPhotoImage publicId={photo.publicId} caption={values[index]?.caption} />
+            <CardContent className="flex flex-col gap-3"><ReportPhotoImage publicId={values[index]?.publicId || photo.publicId} caption={values[index]?.caption} />
+                {values[index]?.originalPublicId && <details><summary>View original evidence</summary><ReportPhotoImage publicId={values[index].originalPublicId!} caption="Original evidence" /></details>}
+                {annotating === photo.id && <PhotoAnnotator publicId={values[index]?.originalPublicId || values[index]?.publicId || photo.publicId} onCancel={() => setAnnotating(undefined)} onSave={async file => {
+                    const publicId = await uploadReportPhoto(file);
+                    setValue(`content.photos.${index}.originalPublicId`, values[index]?.originalPublicId || values[index]?.publicId || photo.publicId, { shouldDirty: true });
+                    setValue(`content.photos.${index}.publicId`, publicId, { shouldDirty: true });
+                    setAnnotating(undefined);
+                }} />}
+                <Label htmlFor={`replace-${photo.id}`}>Replace this image (keeps finding links)</Label>
+                <Input id={`replace-${photo.id}`} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || !!annotating} onChange={async event => {
+                    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+                    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) { setMessage('Choose an image up to 10 MB.'); return; }
+                    setBusy(true); try { const publicId = await uploadReportPhoto(file); setValue(`content.photos.${index}.publicId`, publicId, { shouldDirty: true }); setValue(`content.photos.${index}.originalPublicId`, undefined, { shouldDirty: true }); } catch { setMessage('Replacement failed. The existing photo is retained; try again.'); } finally { setBusy(false); }
+                }} />
+                <Button type="button" variant="outline" disabled={busy || !!annotating} onClick={() => setAnnotating(photo.id)}>Annotate photo</Button>
                 <ReportTextField name={`content.photos.${index}.caption`} label="Caption" />
+                {suggestedPhotos?.length ? <ReportSelect name={`content.photos.${index}.shot`} label="Suggested shot" options={suggestedPhotos.map(shot => [shot, shot])} /> : null}
                 <ReportTextField name={`content.photos.${index}.location`} label="Photo location" />
                 <ReportSelect name={`content.photos.${index}.category`} label="Category" options={['overview', 'defect', 'measurement', 'dashboard', 'document'].map(value => [value, value])} />
             </CardContent>
-            <CardFooter className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={index === 0} onClick={() => photos.move(index, index - 1)}>Move earlier</Button><Button type="button" variant="outline" disabled={index === photos.fields.length - 1} onClick={() => photos.move(index, index + 1)}>Move later</Button><Button type="button" variant="outline" onClick={() => remove(index)}>Remove photo</Button></CardFooter>
+            <CardFooter className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy || !!annotating || index === 0} onClick={() => photos.move(index, index - 1)}>Move earlier</Button><Button type="button" variant="outline" disabled={busy || !!annotating || index === photos.fields.length - 1} onClick={() => photos.move(index, index + 1)}>Move later</Button><Button type="button" variant="outline" disabled={busy || !!annotating} onClick={() => remove(index)}>Remove photo</Button></CardFooter>
         </Card>)}</div>
     </section>;
-}
+});

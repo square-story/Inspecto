@@ -13,10 +13,10 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { Skeleton } from '@/components/ui/skeleton';
 import { InspectionService } from '@/services/inspection.service';
 import type { Inspection } from '@/features/inspection/types';
-import { reportFormSchema, ReportFormValues, initialReport, completionIssues } from '@/features/inspection/report-form';
+import { reportFormSchema, ReportFormValues, initialReport, completionIssues, ReportIssue } from '@/features/inspection/report-form';
 import { ReportTextField, ReportSelect } from '@/components/inspector/ReportFields';
 import { ReportSectionEditor } from '@/components/inspector/ReportFindingEditor';
-import { ReportEvidenceEditor } from '@/components/inspector/ReportEvidenceEditor';
+import { ReportEvidenceEditor, ReportEvidenceHandle } from '@/components/inspector/ReportEvidenceEditor';
 
 export type InspectionFormValues = ReportFormValues;
 export default function InspectionReportPage() {
@@ -28,9 +28,10 @@ export default function InspectionReportPage() {
     const [saving, setSaving] = useState(false);
     const [pendingUploads, setPendingUploads] = useState(false);
     const [saveState, setSaveState] = useState('Not saved');
-    const [issues, setIssues] = useState<string[]>([]);
+    const [issues, setIssues] = useState<ReportIssue[]>([]);
     const [conflict, setConflict] = useState(false);
     const [reviewing, setReviewing] = useState(false);
+    const evidence = useRef<ReportEvidenceHandle>(null);
     const version = useRef(0);
     const savingRef = useRef(false);
     const form = useForm<ReportFormValues>({ resolver: zodResolver(reportFormSchema) });
@@ -39,6 +40,10 @@ export default function InspectionReportPage() {
     const recoveryKey = `inspecto-report-${id}`;
     useEffect(() => {
         let active = true;
+        setLoading(true);
+        setLoadError('');
+        setConflict(false);
+        setReviewing(false);
         void (async () => {
             try {
                 const data = await InspectionService.getInspectionById(id || '');
@@ -75,7 +80,7 @@ export default function InspectionReportPage() {
             const message = isAxiosError<{ message?: string }>(error) ? error.response?.data?.message || 'Unable to save. Try again.' : 'Unable to save. Try again.';
             setSaveState(message);
             // A publication request may have saved a new version before failing; reload it before retrying.
-            if (!draft || (isAxiosError(error) && error.response?.status === 409)) setConflict(true);
+            if ((isAxiosError(error) && error.response?.status === 409) || (!draft && (!isAxiosError(error) || !error.response || error.response.status >= 500))) setConflict(true);
             if (!automatic) toast.error(message);
         } finally { savingRef.current = false; setSaving(false); }
     }, [conflict, pendingUploads, inspection?.report?.status, id, form, navigate, recoveryKey]);
@@ -107,22 +112,22 @@ export default function InspectionReportPage() {
             <CardContent><p role="status" aria-live="polite">{saveState}</p><p>Record observations and link evidence to each finding. Drafts save automatically after five seconds when valid.</p></CardContent>
             <CardFooter className="flex flex-wrap gap-2"><Button variant="outline" onClick={recover} disabled={readOnly || saving}>Restore local draft</Button>{(conflict || inspection.report?.pdfStatus === 'generating') && <Button onClick={() => window.location.reload()}>Reload saved report</Button>}</CardFooter>
         </Card>
-        <FormProvider {...form}><form onSubmit={form.handleSubmit(review, () => { setIssues(['Complete the highlighted fields before reviewing.']); setReviewing(false); })} className="flex flex-col gap-6">
+        <FormProvider {...form}><form onSubmit={form.handleSubmit(review, () => { setIssues([{ message: 'Complete the highlighted fields before reviewing.' }]); setReviewing(false); })} className="flex flex-col gap-6">
             <fieldset disabled={readOnly || saving || conflict} className="flex flex-col gap-6">
                 <Card><CardHeader><CardTitle>Inspection details</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2">
                     <ReportTextField name="mileage" label="Odometer reading (miles)" />
                     <ReportSelect name="fuelLevel" label="Fuel level" options={[['empty', 'Empty'], ['quarter', 'Quarter'], ['half', 'Half'], ['threequarters', 'Three quarters'], ['full', 'Full']]} />
                     <ReportSelect name="passedInspection" label="Overall assessment" options={[['true', 'Passed'], ['false', 'Failed']]} />
                 </CardContent></Card>
-                <ReportEvidenceEditor suggestedPhotos={inspection.reportChecklist?.suggestedPhotos} onPendingChange={setPendingUploads} />
-                {sections.fields.map((section, index) => <ReportSectionEditor key={section.fieldKey} index={index} requiredIds={inspection.reportChecklist?.sections.flatMap(section => section.items.filter(item => item.required).map(item => item.id))} remove={() => sections.remove(index)} />)}
+                <ReportEvidenceEditor ref={evidence} suggestedPhotos={inspection.reportChecklist?.suggestedPhotos} onPendingChange={setPendingUploads} />
+                {sections.fields.map((section, index) => <ReportSectionEditor key={section.fieldKey} index={index} onPhotoAction={(findingId, mode) => evidence.current?.open(findingId, mode)} requiredIds={inspection.reportChecklist?.sections.flatMap(section => section.items.filter(item => item.required).map(item => item.id))} remove={() => sections.remove(index)} />)}
                 <Button type="button" variant="outline" disabled={sections.fields.length >= 30} onClick={() => sections.append({ id: crypto.randomUUID(), title: 'Additional checks', findings: [] })}>Add section</Button>
                 <ReportTextField name="additionalNotes" label="General notes and limitations" multiline />
                 <ReportTextField name="recommendations" label="Overall recommendations" multiline />
             </fieldset>
-            {issues.length > 0 && <div role="alert"><h2>Before submitting</h2><ul className="list-disc pl-5">{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div>}
+            {issues.length > 0 && <div role="alert"><h2>Before submitting</h2><ul className="list-disc pl-5">{issues.map(issue => <li key={`${issue.target}-${issue.message}`}>{issue.target ? <a href={`#${issue.target}`} className="underline" onClick={event => { event.preventDefault(); const target = document.getElementById(issue.target!); target?.scrollIntoView({ behavior: 'smooth', block: 'center' }); target?.focus(); }}>{issue.message}</a> : issue.message}</li>)}</ul></div>}
             {reviewing && <Card><CardHeader><CardTitle>Ready to submit</CardTitle></CardHeader><CardContent><ReportDocument report={{ ...form.getValues(), status: ReportStatus.DRAFT, version: version.current }} /><p>{form.getValues('content.sections').length} sections and {form.getValues('content.photos').length} photos. Submitted reports cannot be edited.</p></CardContent><CardFooter className="flex gap-3"><Button type="button" disabled={saving || pendingUploads || conflict} onClick={() => void form.handleSubmit(values => { const missing = completionIssues(values); if (missing.length) { setIssues(missing); setReviewing(false); } else void save(values, false); })()}>Confirm submission</Button><Button type="button" variant="outline" onClick={() => setReviewing(false)}>Continue editing</Button></CardFooter></Card>}
-            <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" disabled={readOnly || saving || pendingUploads || conflict} onClick={() => void form.handleSubmit(values => save(values, true), () => setIssues(['Complete the highlighted fields to save this draft.']))()}>Save draft</Button><Button type="submit" disabled={readOnly || saving || pendingUploads || conflict}>Review report</Button></div>
+            <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" disabled={readOnly || saving || pendingUploads || conflict} onClick={() => void form.handleSubmit(values => save(values, true), () => setIssues([{ message: 'Complete the highlighted fields to save this draft.' }]))()}>Save draft</Button><Button type="submit" disabled={readOnly || saving || pendingUploads || conflict}>Review report</Button></div>
         </form></FormProvider>
     </div>;
 }

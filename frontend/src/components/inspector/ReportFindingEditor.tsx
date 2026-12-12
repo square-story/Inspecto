@@ -1,3 +1,4 @@
+import { ReportDamageMap } from '@/components/reports/ReportDamageMap';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
@@ -6,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { ReportTextField, ReportSelect } from './ReportFields';
 import { ReportFormValues, newFinding } from '@/features/inspection/report-form';
 
-function Finding({ sectionIndex, index, remove, required }: { sectionIndex: number; index: number; remove: () => void; required: boolean }) {
+function Finding({ sectionIndex, index, remove, required, onPhotoAction }: { onPhotoAction?: (findingId: string, mode: 'camera' | 'attach') => void; sectionIndex: number; index: number; remove: () => void; required: boolean }) {
     const { control, setValue, getValues } = useFormContext<ReportFormValues>();
     const path = `content.sections.${sectionIndex}.findings.${index}` as const;
     const finding = useWatch({ control, name: path });
@@ -17,6 +18,7 @@ function Finding({ sectionIndex, index, remove, required }: { sectionIndex: numb
         <CardContent className="flex flex-col gap-4">
             <ReportTextField name={`${path}.title`} label="Component or finding" />
             <ReportTextField name={`${path}.location`} label="Vehicle location" />
+            <details><summary>Mark damage location (optional)</summary><ReportDamageMap markers={finding.damageLocation ? [{ id: finding.id, title: finding.title, ...finding.damageLocation }] : []} onPlace={point => setValue(`${path}.damageLocation`, point, { shouldDirty: true })} />{finding.damageLocation && <Button type="button" variant="outline" onClick={() => setValue(`${path}.damageLocation`, undefined, { shouldDirty: true })}>Clear damage marker</Button>}</details>
             <ReportSelect name={`${path}.outcome`} label="Assessment" options={[
                 ['pending', 'Not assessed yet'], ['assessed', 'Assessed'], ['not_inspected', 'Not inspected'], ['not_applicable', 'Not applicable'],
             ]} onSelected={value => { if (value !== 'assessed') { setValue(`${path}.condition`, undefined); setValue(`${path}.severity`, undefined); } }} />
@@ -34,8 +36,9 @@ function Finding({ sectionIndex, index, remove, required }: { sectionIndex: numb
                     <ReportTextField name={`${path}.measurements.${measurementIndex}.unit`} label="Unit" />
                     <Button type="button" variant="outline" onClick={() => measurements.remove(measurementIndex)}>Remove measurement</Button>
                 </div>)}
-                <Button type="button" variant="outline" disabled={measurements.fields.length >= 50} onClick={() => measurements.append({ id: crypto.randomUUID(), label: 'Measurement', value: 0, unit: 'mm' })}>Add measurement</Button>
+                <Button type="button" variant="outline" disabled={measurements.fields.length >= 50} onClick={() => measurements.append({ id: crypto.randomUUID(), label: 'Measurement', value: Number.NaN, unit: 'mm' })}>Add measurement</Button>
             </fieldset>
+            <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => onPhotoAction?.(finding.id, 'camera')}>Take evidence photo</Button><Button type="button" variant="outline" onClick={() => onPhotoAction?.(finding.id, 'attach')}>Attach evidence photos</Button></div>
             {photos.length > 0 && <fieldset className="flex flex-col gap-3"><legend>Link photo evidence</legend>{photos.map((photo, photoIndex) => <div key={photo.id} className="flex items-center gap-2">
                 <Checkbox id={`${finding.id}-${photo.id}`} checked={finding.photoIds.includes(photo.id)} onCheckedChange={checked => {
                     const ids = getValues(`${path}.photoIds`);
@@ -46,12 +49,12 @@ function Finding({ sectionIndex, index, remove, required }: { sectionIndex: numb
         <CardFooter><Button type="button" variant="outline" disabled={required} onClick={remove}>Remove finding</Button></CardFooter>
     </Card>;
 }
-export function ReportSectionEditor({ index, remove, requiredIds = [] }: { index: number; remove: () => void; requiredIds?: string[] }) {
+export function ReportSectionEditor({ index, remove, requiredIds = [], onPhotoAction }: { onPhotoAction?: (findingId: string, mode: 'camera' | 'attach') => void; index: number; remove: () => void; requiredIds?: string[] }) {
     const { control } = useFormContext<ReportFormValues>();
     const findings = useFieldArray({ control, name: `content.sections.${index}.findings`, keyName: 'fieldKey' });
     return <section className="flex flex-col gap-4" aria-label={`Inspection section ${index + 1}`}>
         <ReportTextField name={`content.sections.${index}.title`} label={`Section ${index + 1}`} />
-        {findings.fields.map((finding, findingIndex) => <Finding key={finding.fieldKey} sectionIndex={index} index={findingIndex} required={requiredIds.includes(finding.id)} remove={() => findings.remove(findingIndex)} />)}
+        {findings.fields.map((finding, findingIndex) => <Finding key={finding.fieldKey} sectionIndex={index} index={findingIndex} onPhotoAction={onPhotoAction} required={requiredIds.includes(finding.id)} remove={() => findings.remove(findingIndex)} />)}
         <div className="flex flex-wrap gap-3">
             <Button type="button" variant="outline" disabled={findings.fields.length >= 100} onClick={() => findings.append(newFinding())}>Add finding</Button>
             <Button type="button" variant="outline" disabled={findings.fields.some(finding => requiredIds.includes(finding.id))} onClick={remove}>Remove section</Button>
