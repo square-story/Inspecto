@@ -1,3 +1,5 @@
+import { ReportCamera } from './ReportCamera';
+import { Camera } from 'lucide-react';
 import { PhotoAnnotator } from './PhotoAnnotator';
 import { forwardRef, useEffect, useState, useRef, useImperativeHandle } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
@@ -27,7 +29,7 @@ export const ReportEvidenceEditor = forwardRef<
     const { control, getValues, setValue } = useFormContext<ReportFormValues>();
     const photos = useFieldArray({ control, name: 'content.photos', keyName: 'fieldKey' });
     const values = useWatch({ control, name: 'content.photos' });
-    const capture = useRef<HTMLInputElement>(null);
+    const [cameraOpen, setCameraOpen] = useState(false);
     const attach = useRef<HTMLInputElement>(null);
     const target = useRef<string>();
     const [queue, setQueue] = useState<UploadEntry[]>([]);
@@ -38,16 +40,17 @@ export const ReportEvidenceEditor = forwardRef<
         ref,
         () => ({
             open: (findingId, mode) => {
-                if (busy || annotating) return;
+                if (busy || annotating || cameraOpen) return;
                 target.current = findingId;
-                (mode === 'camera' ? capture : attach).current?.click();
+                if (mode === 'camera') setCameraOpen(true);
+                else attach.current?.click();
             },
         }),
-        [busy, annotating],
+        [busy, annotating, cameraOpen],
     );
     useEffect(
-        () => onPendingChange(busy || queue.length > 0 || !!annotating),
-        [busy, queue.length, annotating, onPendingChange],
+        () => onPendingChange(cameraOpen || busy || queue.length > 0 || !!annotating),
+        [cameraOpen, busy, queue.length, annotating, onPendingChange],
     );
     async function upload(entries: UploadEntry[]) {
         setBusy(true);
@@ -95,7 +98,7 @@ export const ReportEvidenceEditor = forwardRef<
         }
         setBusy(false);
     }
-    function select(files: FileList | null, findingId?: string) {
+    function select(files: FileList | File[] | null, findingId?: string) {
         if (!files || busy) return;
         const selected = Array.from(files);
         if (selected.length + photos.fields.length + queue.length > 100) {
@@ -137,17 +140,15 @@ export const ReportEvidenceEditor = forwardRef<
     }
     return (
         <section className="flex flex-col gap-4" aria-label="Photo evidence">
-            <input
-                ref={capture}
-                hidden
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                capture="environment"
-                onChange={(event) => {
-                    select(event.target.files, target.current);
-                    event.target.value = '';
-                }}
-            />
+            {cameraOpen && (
+                <ReportCamera
+                    onClose={() => setCameraOpen(false)}
+                    onCapture={(file) => {
+                        setCameraOpen(false);
+                        select([file], target.current);
+                    }}
+                />
+            )}
             <input
                 ref={attach}
                 hidden
@@ -176,20 +177,19 @@ export const ReportEvidenceEditor = forwardRef<
                 . Link relevant photos to findings below.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                    <Label htmlFor="report-camera">Take photo</Label>
-                    <Input
-                        id="report-camera"
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        capture="environment"
-                        disabled={busy}
-                        onChange={(event) => {
-                            select(event.target.files);
-                            event.target.value = '';
-                        }}
-                    />
-                </div>
+                <Button
+                    type="button"
+                    id="report-camera"
+                    className="self-end"
+                    disabled={busy || !!annotating || photos.fields.length + queue.length >= 100}
+                    onClick={() => {
+                        target.current = undefined;
+                        setCameraOpen(true);
+                    }}
+                >
+                    <Camera className="mr-2 size-4" aria-hidden="true" />
+                    Take photo
+                </Button>
                 <div className="flex flex-col gap-2">
                     <Label htmlFor="report-attach">Attach photos</Label>
                     <Input
@@ -197,7 +197,7 @@ export const ReportEvidenceEditor = forwardRef<
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
                         multiple
-                        disabled={busy}
+                        disabled={busy || !!annotating}
                         onChange={(event) => {
                             select(event.target.files);
                             event.target.value = '';

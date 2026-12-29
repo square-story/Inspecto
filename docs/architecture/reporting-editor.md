@@ -34,3 +34,9 @@ No diagnosis, severity, pass/fail decision, or condition is generated automatica
 ## Visual workflow update
 
 Evidence capture/attachment is available directly from findings and links successful uploads by stable finding ID. Replacement preserves associations. Suggested-shot tags show advisory coverage. Annotation tools preserve originals, and optional damage markers appear in the shared review/customer document. Review messages link to the fields requiring attention. Draft validation mirrors the server's item rules; incomplete measurement values remain blank rather than receiving an invented reading.
+
+### Live capture
+
+Take photo opens a video-only MediaDevices stream in a dialog, preferring the rear camera. A shutter frame becomes a local JPEG. Retake discards the frame and restarts the camera. Use photo enters the same validation, queue and finding-link path as file attachments. Neither opening the camera nor taking a preview uploads anything. Capture, cancellation, navigation and late permission responses release the stream. The preview URL is revoked on disposal.
+
+Camera access requires a secure origin (HTTPS or localhost) and browser permission. Permission failures offer retry and explain the separate Attach photos option. The camera dialog, annotation editor, replacements and pending queue all block report submission and pause autosave.
