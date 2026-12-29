@@ -182,7 +182,9 @@ pnpm test -- --runInBand
 
 The suite covers contract validation, escaping, compatibility, access, draft privacy, publication failures, media boundaries, and actual PDF generation. When local `mongod` is available, transaction tests start an isolated temporary replica set and verify conflicting writes, payout idempotency/rollback, legacy reconciliation, and correction archives. The process and its temporary data are removed afterwards.
 
-Build the frontend before running the browser smoke test. It serves the built files on an ephemeral loopback port and stubs every external request, including API/Stripe. It checks editor load, versioned saves, evidence associations, and pending-findings validation. No production account, payment, or media service is contacted.
+Build the frontend before running the browser tests. The suite serves the build on an ephemeral loopback port and stubs external requests. It checks editor load, versioned saves, evidence links, and validation of pending findings. Canvas pixel checks cover arrows, rectangles, ellipses, text and undo. Chromium supplies a simulated camera for capture and retake, and a separate test denies permission. Delayed upload and save responses exercise the real 15-second idle timer, typing focus and revision handling.
+
+For a manual check, open an assigned inspection with test data. Capture a photo from a finding, retake it, then accept it. Attach a general image and verify that only the first photo is linked. Annotate the linked image, save the draft and reopen it. Confirm the original is accessible. Review and submit, then start a correction and verify that the two revisions have distinct observations. Open the customer PDF and compare the evidence, readings and damage locations against the report.
 
 ## Remaining operational boundaries
 
@@ -216,3 +218,12 @@ Verified on 2026-12-12:
 - `git diff --check` passed.
 
 Additional checkpoints: `2afc736` covers legacy reconciliation/recovery and revision navigation; `43f9450` isolates formatting changes for maintainability. Browser/media boundary regression tests are committed separately from implementation changes.
+
+
+### Browser verification on 2026-12-29
+
+Yab reproduced the invisible marks and the file picker on the original build. On the updated build, the inspection workflow covered simulated camera capture and retake, attachments, annotation, a measurement and a damage marker, draft saves, review, publication, correction and archived revision access. The customer view opened a two-page PDF created by the application renderer with all three local test photos, including the annotated copy.
+
+The local fixture simulated backend responses, camera frames and media storage. No real customer inspection or payout was changed. Physical device permissions and live Cloudinary configuration remain deployment checks.
+
+The local run passed all 56 tests across ten suites, including the existing payment reconciliation tests in the workspace. Both TypeScript checks, targeted lint, the frontend production build and whitespace checks passed. The build still warns about large bundles and outdated Browserslist data.

@@ -13,13 +13,14 @@ Old draft ratings are projected into structured findings only when present. New 
 Valid drafts save after 15 seconds of inactivity. Each edit restarts the timer. Text composition and pending evidence work suspend it until a fresh idle period. Manual save remains available when evidence is ready.
 
 Background saves keep inputs editable. The response acknowledges only its submitted snapshot. Edits made during a request retain their dirty state and recovery data against the acknowledged revision, ready for the next save.
- Every request supplies the last acknowledged report version. A stale save pauses editing and asks the inspector to reload. Publication failures also require reloading because the server may already have saved a new version. Pending uploads prevent saves/submission. Navigation and tab closure warn about unsaved data.
+
+Every request supplies the last acknowledged report version. A stale save pauses editing and asks the inspector to reload. Publication failures also require reloading because the server may already have saved a new version. Pending uploads prevent saves/submission. Navigation and tab closure warn about unsaved data.
 
 Session storage retains form data for recovery in the same tab; it stores no image bytes. Restore rejects a draft from another server revision. Storage failure does not prevent server saves. This is not offline synchronization.
 
 ## Evidence lifecycle
 
-The form offers camera capture and multi-file attachment. Only JPEG, PNG, and WebP files up to 10 MB are accepted; a report supports up to 100 images. Images are decoded with their orientation, resized to a maximum 1920-pixel edge, and uploaded sequentially as JPEG. Inspectors must check tiny markings remain readable. Upload entries show progress, retain failed files for retry, and do not re-upload successes. Native file selection supplies a fallback when camera capture is unavailable.
+The form offers camera capture and multi-file attachment. Only JPEG, PNG, and WebP files up to 10 MB are accepted; a report supports up to 100 images. Images are decoded with their orientation, resized to a maximum 1920-pixel edge, and uploaded sequentially as JPEG. Inspectors must check tiny markings remain readable. Upload entries show progress, retain failed files for retry, and do not re-upload successes. Appending completed uploads leaves keyboard focus on the field being edited. Native file selection supplies a fallback when camera capture is unavailable.
 
 Each uploaded image has a caption, category, location, and stable photo ID. Images can be reordered. Removing an image also removes its finding references. A single image may support several findings. Signed image previews can be opened at full size.
 
