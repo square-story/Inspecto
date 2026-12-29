@@ -263,10 +263,12 @@ export const ReportEvidenceEditor = forwardRef<
                             <CardTitle>Photo {index + 1}</CardTitle>
                         </CardHeader>
                         <CardContent className="flex flex-col gap-3">
-                            <ReportPhotoImage
-                                publicId={values[index]?.publicId || photo.publicId}
-                                caption={values[index]?.caption}
-                            />
+                            {annotating !== photo.id && (
+                                <ReportPhotoImage
+                                    publicId={values[index]?.publicId || photo.publicId}
+                                    caption={values[index]?.caption}
+                                />
+                            )}
                             {values[index]?.originalPublicId && (
                                 <details>
                                     <summary>View original evidence</summary>

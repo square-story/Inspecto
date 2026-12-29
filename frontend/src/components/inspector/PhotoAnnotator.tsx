@@ -23,8 +23,9 @@ export function PhotoAnnotator({
 }) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const source = useRef<HTMLImageElement>();
-    const start = useRef<{ x: number; y: number }>();
-    const { imageUrl } = useSignedImage(publicId);
+    const start = useRef<{ x: number; y: number; pointerId: number }>();
+    const [preview, setPreview] = useState<Mark>();
+    const { imageUrl, isLoading } = useSignedImage(publicId);
     const [marks, setMarks] = useState<Mark[]>([]);
     const [tool, setTool] = useState<Mark['tool']>('arrow');
     const [text, setText] = useState('');
@@ -63,7 +64,7 @@ export function PhotoAnnotator({
         context.fillStyle = '#e32222';
         context.lineWidth = width;
         context.font = `bold ${Math.max(20, canvas.current.width / 40)}px Arial`;
-        marks.forEach((mark) => {
+        (preview ? [...marks, preview] : marks).forEach((mark) => {
             context.beginPath();
             if (mark.tool === 'rectangle')
                 context.strokeRect(mark.x, mark.y, mark.endX - mark.x, mark.endY - mark.y);
@@ -96,7 +97,7 @@ export function PhotoAnnotator({
                 context.stroke();
             }
         });
-    }, [marks, ready]);
+    }, [marks, ready, preview]);
     function position(event: React.PointerEvent<HTMLCanvasElement>) {
         const bounds = event.currentTarget.getBoundingClientRect();
         return {
@@ -104,14 +105,22 @@ export function PhotoAnnotator({
             y: ((event.clientY - bounds.top) / bounds.height) * event.currentTarget.height,
         };
     }
+    function currentMark(event: React.PointerEvent<HTMLCanvasElement>): Mark | undefined {
+        const origin = start.current;
+        if (!origin || origin.pointerId !== event.pointerId) return;
+        const end = position(event);
+        return { tool, x: origin.x, y: origin.y, endX: end.x, endY: end.y, text: text.trim() };
+    }
     return (
-        <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
             <p>
-                Annotate the original image. Drag to draw; tap to place a text label. The original
+                Annotate the original image. Drag to draw or enter a label and tap to place it. The original
                 is retained.
             </p>
             <ToggleGroup
                 type="single"
+                disabled={busy}
+                className="flex-wrap"
                 value={tool}
                 onValueChange={(value) => {
                     if (['arrow', 'circle', 'rectangle', 'text'].includes(value))
@@ -130,7 +139,11 @@ export function PhotoAnnotator({
                     <Label htmlFor="annotation-label">Text label</Label>
                     <Input
                         id="annotation-label"
+                        disabled={busy}
                         maxLength={100}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter') event.preventDefault();
+                        }}
                         value={text}
                         onChange={(event) => setText(event.target.value)}
                     />
@@ -139,25 +152,42 @@ export function PhotoAnnotator({
             <canvas
                 ref={canvas}
                 aria-label="Photo annotation canvas; use the caption field as a text alternative"
-                className="max-h-96 max-w-full touch-none border"
+                hidden={!ready}
+                className="h-auto max-h-[60vh] w-auto max-w-full cursor-crosshair touch-none self-center outline outline-1 outline-border"
                 onPointerDown={(event) => {
-                    if (!ready || busy) return;
-                    start.current = position(event);
+                    if (!ready || busy || !event.isPrimary || event.button !== 0) return;
+                    if (tool === 'text' && !text.trim()) {
+                        setError('Enter a text label before placing it.');
+                        return;
+                    }
+                    setError('');
+                    start.current = { ...position(event), pointerId: event.pointerId };
                     event.currentTarget.setPointerCapture(event.pointerId);
                 }}
-                onPointerUp={(event) => {
-                    if (!start.current) return;
-                    const end = position(event);
-                    setMarks((current) => [
-                        ...current,
-                        { tool, ...start.current!, endX: end.x, endY: end.y, text },
-                    ]);
-                    start.current = undefined;
+                onPointerMove={(event) => {
+                    const mark = currentMark(event);
+                    if (mark) setPreview(mark);
                 }}
-                onPointerCancel={() => {
+                onPointerUp={(event) => {
+                    // Snapshot coordinates before releasing capture. React may run the updater later.
+                    const mark = currentMark(event);
+                    if (!mark) return;
                     start.current = undefined;
+                    setPreview(undefined);
+                    if (tool !== 'text' && mark.x === mark.endX && mark.y === mark.endY) {
+                        setError('Drag across the photo to draw a mark.');
+                        return;
+                    }
+                    setMarks((current) => [...current, mark]);
+                }}
+                onLostPointerCapture={(event) => {
+                    if (start.current?.pointerId !== event.pointerId) return;
+                    start.current = undefined;
+                    setPreview(undefined);
                 }}
             />
+            {!ready && !error && (isLoading || imageUrl) && <p role="status">Loading original…</p>}
+            {!isLoading && !imageUrl && <p role="alert">Original unavailable. Close and retry.</p>}
             {error && <p role="alert">{error}</p>}
             <div className="flex flex-wrap gap-2">
                 <Button
@@ -178,7 +208,7 @@ export function PhotoAnnotator({
                 </Button>
                 <Button
                     type="button"
-                    disabled={!ready || busy || !marks.length}
+                    disabled={!ready || busy || !!preview || !marks.length}
                     onClick={async () => {
                         setBusy(true);
                         setError('');

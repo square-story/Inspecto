@@ -15,3 +15,7 @@ Each finding can carry one optional normalized x/y marker on a top-view vehicle 
 The map is schematic, not a vehicle-specific body diagram or measurement. It does not infer damage severity, vehicle dimensions, or exact geometry. Inspectors retain responsibility for the location description and evidence.
 
 Capture and attachment can also be opened directly from a finding. Upload entries retain the target finding's stable ID, so successful uploads are linked automatically even if other findings are reordered. If the finding is removed during upload, its photo remains in the general gallery rather than being attached to a different item. Suggested-shot tags show advisory coverage and missing shots without inferring coverage from photo count.
+
+### Annotation gestures
+
+The editor displays one drawing surface in place of the preview. It captures the primary pointer and shows an in-progress mark. On release it copies the coordinates into a completed mark before clearing the gesture. This keeps deferred React updates independent of mutable pointer state. Lost capture discards the preview. Empty labels and accidental taps cannot create invisible marks. Only completed marks can be saved.
