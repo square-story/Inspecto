@@ -114,8 +114,8 @@ export function PhotoAnnotator({
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <p>
-                Annotate the original image. Drag to draw or enter a label and tap to place it. The original
-                is retained.
+                Annotate the original image. Drag to draw or enter a label and tap to place it. The
+                original is retained.
             </p>
             <ToggleGroup
                 type="single"

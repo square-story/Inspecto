@@ -157,7 +157,11 @@ export default function InspectionReportPage() {
                 setNewerEdits(changed);
                 if (draft) storeRecovery();
                 setSaveState(
-                    changed ? 'Unsaved changes' : draft ? `Saved at ${new Date().toLocaleTimeString()}` : 'Report submitted',
+                    changed
+                        ? 'Unsaved changes'
+                        : draft
+                          ? `Saved at ${new Date().toLocaleTimeString()}`
+                          : 'Report submitted',
                 );
                 if (!draft) {
                     sessionStorage.removeItem(recoveryKey);
@@ -182,7 +186,16 @@ export default function InspectionReportPage() {
                 setSaveMode(undefined);
             }
         },
-        [conflict, pendingUploads, inspection?.report?.status, id, form, navigate, recoveryKey, storeRecovery],
+        [
+            conflict,
+            pendingUploads,
+            inspection?.report?.status,
+            id,
+            form,
+            navigate,
+            recoveryKey,
+            storeRecovery,
+        ],
     );
     useEffect(() => {
         if (!dirty || loading || saving || pendingUploads || conflict || composing) return;
@@ -264,7 +277,10 @@ export default function InspectionReportPage() {
             <Button
                 variant="ghost"
                 onClick={() => {
-                    if ((!dirty && !pendingUploads) || window.confirm('Leave this report? Unsaved changes may be lost.'))
+                    if (
+                        (!dirty && !pendingUploads) ||
+                        window.confirm('Leave this report? Unsaved changes may be lost.')
+                    )
                         navigate('/inspector/dashboard/inspection');
                 }}
             >
@@ -284,12 +300,17 @@ export default function InspectionReportPage() {
                         {saveState}
                     </p>
                     <p>
-                        Record observations and link evidence to each finding. Drafts save
-                        after 15 seconds of inactivity. Autosave pauses during photo capture, uploads and annotation.
+                        Record observations and link evidence to each finding. Drafts save after 15
+                        seconds of inactivity. Autosave pauses during photo capture, uploads and
+                        annotation.
                     </p>
                 </CardContent>
                 <CardFooter className="flex flex-wrap gap-2">
-                    <Button variant="outline" onClick={recover} disabled={readOnly || saving || pendingUploads || conflict}>
+                    <Button
+                        variant="outline"
+                        onClick={recover}
+                        disabled={readOnly || saving || pendingUploads || conflict}
+                    >
                         Restore local draft
                     </Button>
                     {(conflict || inspection.report?.pdfStatus === 'generating') && (

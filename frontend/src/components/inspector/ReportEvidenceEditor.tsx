@@ -68,12 +68,15 @@ export const ReportEvidenceEditor = forwardRef<
                         ),
                     ),
                 );
-                photos.append({
-                    id: entry.id,
-                    publicId,
-                    caption: entry.file.name,
-                    category: 'overview',
-                });
+                photos.append(
+                    {
+                        id: entry.id,
+                        publicId,
+                        caption: entry.file.name,
+                        category: 'overview',
+                    },
+                    { shouldFocus: false },
+                );
                 if (entry.findingId)
                     getValues('content.sections').forEach((section, sectionIndex) =>
                         section.findings.forEach((finding, findingIndex) => {

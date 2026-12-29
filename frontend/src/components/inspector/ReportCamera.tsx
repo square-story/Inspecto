@@ -9,7 +9,12 @@ interface CameraProps {
 
 export function ReportCamera(props: CameraProps) {
     return (
-        <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}>
+        <Dialog
+            open
+            onOpenChange={(open) => {
+                if (!open) props.onClose();
+            }}
+        >
             <DialogContent className="max-h-[95dvh] max-w-2xl overflow-y-auto">
                 <DialogTitle>Take photo</DialogTitle>
                 <DialogDescription>
@@ -93,16 +98,24 @@ function CameraPreview({ onCapture, onClose }: CameraProps) {
         if (!context) return setError('Unable to capture this frame. Try again.');
         context.drawImage(player, 0, 0, canvas.width, canvas.height);
         setReady(false);
-        canvas.toBlob((blob) => {
-            if (!blob) return setError('Unable to capture this frame. Try again.');
-            setPhoto(new File([blob], `inspection-${Date.now()}.jpg`, { type: 'image/jpeg' }));
-        }, 'image/jpeg', 0.95);
+        canvas.toBlob(
+            (blob) => {
+                if (!blob) return setError('Unable to capture this frame. Try again.');
+                setPhoto(new File([blob], `inspection-${Date.now()}.jpg`, { type: 'image/jpeg' }));
+            },
+            'image/jpeg',
+            0.95,
+        );
     }
 
     return (
         <>
             {photo ? (
-                <img className="max-h-[55dvh] w-full object-contain" src={preview} alt="Captured photo" />
+                <img
+                    className="max-h-[55dvh] w-full object-contain"
+                    src={preview}
+                    alt="Captured photo"
+                />
             ) : (
                 <video
                     className="max-h-[55dvh] w-full bg-black"
@@ -119,19 +132,32 @@ function CameraPreview({ onCapture, onClose }: CameraProps) {
             <div className="flex flex-wrap gap-2">
                 {photo ? (
                     <>
-                        <Button type="button" onClick={() => onCapture(photo)}>Use photo</Button>
-                        <Button type="button" variant="outline" onClick={() => setPhoto(undefined)}>Retake</Button>
+                        <Button type="button" onClick={() => onCapture(photo)}>
+                            Use photo
+                        </Button>
+                        <Button type="button" variant="outline" onClick={() => setPhoto(undefined)}>
+                            Retake
+                        </Button>
                     </>
                 ) : error ? (
-                    <Button type="button" onClick={() => {
-                        setReady(false);
-                        setError('');
-                        setAttempt((value) => value + 1);
-                    }}>Retry camera</Button>
+                    <Button
+                        type="button"
+                        onClick={() => {
+                            setReady(false);
+                            setError('');
+                            setAttempt((value) => value + 1);
+                        }}
+                    >
+                        Retry camera
+                    </Button>
                 ) : (
-                    <Button type="button" disabled={!ready} onClick={capture}>Capture photo</Button>
+                    <Button type="button" disabled={!ready} onClick={capture}>
+                        Capture photo
+                    </Button>
                 )}
-                <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+                <Button type="button" variant="outline" onClick={onClose}>
+                    Cancel
+                </Button>
             </div>
         </>
     );
