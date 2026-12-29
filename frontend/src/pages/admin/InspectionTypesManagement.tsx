@@ -1,3 +1,5 @@
+import { ChecklistEditor } from "@/components/inspector/ChecklistEditor";
+import { checklistSchema, defaultChecklist } from "@/features/inspection/report-checklist";
 "use client"
 
 import { Button } from "@/components/ui/button"
@@ -36,6 +38,7 @@ import { z } from "zod"
 
 // Full schema for creating new inspection types
 const inspectionTypeCreateSchema = z.object({
+    reportChecklist: checklistSchema.optional(),
     name: z
         .string()
         .min(2, { message: "Name must be at least 2 characters." })
@@ -49,6 +52,7 @@ const inspectionTypeCreateSchema = z.object({
 
 // Simplified schema for editing (without name field)
 const inspectionTypeEditSchema = z.object({
+    reportChecklist: checklistSchema.optional(),
     price: z.coerce.number().min(50, "minimum value will 50").max(700, "Maximum value will 700"),
     platformFee: z.coerce.number().min(50, "minimum value will 50").max(700, "Maximum value will 700"),
     duration: z.string().min(2, { message: "duration will be at least 2 characters" }),
@@ -59,6 +63,7 @@ export type InspectionTypeCreateValues = z.infer<typeof inspectionTypeCreateSche
 export type InspectionTypeEditValues = z.infer<typeof inspectionTypeEditSchema>
 
 const defaultCreateValues: InspectionTypeCreateValues = {
+    reportChecklist: defaultChecklist(),
     name: "",
     price: 50,
     platformFee: 50,
@@ -68,6 +73,7 @@ const defaultCreateValues: InspectionTypeCreateValues = {
 }
 
 const defaultEditValues: InspectionTypeEditValues = {
+    reportChecklist: defaultChecklist(),
     price: 50,
     platformFee: 50,
     duration: "",
@@ -134,6 +140,7 @@ const InspectionTypesManagement = () => {
             platformFee: type.platformFee,
             duration: type.duration,
             features: type.features,
+            reportChecklist: type.reportChecklist ?? defaultChecklist(),
         })
         setIsEditDialogOpen(true)
     }
@@ -212,13 +219,14 @@ const InspectionTypesManagement = () => {
                         if (!open) createForm.reset(defaultCreateValues)
                     }}
                 >
-                    <DialogContent className="sm:max-w-[500px]">
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[650px]">
                         <DialogHeader>
                             <DialogTitle>Add New Inspection Type</DialogTitle>
                             <DialogDescription>Create a new inspection type with details and features.</DialogDescription>
                         </DialogHeader>
                         <Form {...createForm}>
                             <form onSubmit={createForm.handleSubmit(handleCreateSubmit)}>
+                                <FormField control={createForm.control} name="reportChecklist" render={({ field }) => <FormItem><ChecklistEditor value={field.value} onChange={field.onChange} /><FormMessage /></FormItem>} />
                                 <ScrollArea className="max-h-[60vh] pr-4">
                                     <div className="grid gap-4 py-2">
                                         <FormField
@@ -328,13 +336,14 @@ const InspectionTypesManagement = () => {
                         }
                     }}
                 >
-                    <DialogContent className="sm:max-w-[500px]">
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[650px]">
                         <DialogHeader>
                             <DialogTitle>Edit {currentType?.name}</DialogTitle>
                             <DialogDescription>Modify price, fee, duration and features.</DialogDescription>
                         </DialogHeader>
                         <Form {...editForm}>
                             <form onSubmit={editForm.handleSubmit(handleEditSubmit)}>
+                                <FormField control={editForm.control} name="reportChecklist" render={({ field }) => <FormItem><ChecklistEditor value={field.value} onChange={field.onChange} /><FormMessage /></FormItem>} />
                                 <ScrollArea className="max-h-[60vh] pr-4">
                                     <div className="grid gap-4 py-2">
                                         <div className="grid grid-cols-2 gap-4">

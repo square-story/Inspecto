@@ -1,3 +1,5 @@
+import { ReportChecklist, reportChecklistSchema } from "../domain/reporting/report-checklist";
+import { VersionedReportContent, reportContentSchema } from "../domain/reporting/report-content";
 import mongoose, { Document, ObjectId, Schema } from "mongoose";
 import { TimeSlot } from "./inspector.model";
 
@@ -15,23 +17,26 @@ export enum ReportStatus {
     COMPLETED = "completed"
 }
 
-export interface IInspectionReport {
-    mileage: string;
-    exteriorCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    interiorCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    engineCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    tiresCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    lightsCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    brakesCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    suspensionCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    fuelLevel: 'empty' | 'quarter' | 'half' | 'threequarters' | 'full';
+export interface IInspectionReport extends VersionedReportContent {
+    mileage?: string;
+    exteriorCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    interiorCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    engineCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    tiresCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    lightsCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    brakesCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    suspensionCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    fuelLevel?: 'empty' | 'quarter' | 'half' | 'threequarters' | 'full';
     additionalNotes?: string;
     recommendations?: string;
-    passedInspection: boolean;
+    passedInspection?: boolean;
     photos?: string[];
     status: ReportStatus;
-    submittedAt: Date;
+    submittedAt?: Date;
     reportPdfUrl?: string;
+    pdfStatus?: 'pending' | 'generating' | 'ready' | 'failed';
+    processingToken?: string;
+    processingStartedAt?: Date;
     version: number;
 }
 
@@ -53,6 +58,9 @@ export interface IInspectionInput {
     notes?: string;
     version: number;              // For optimistic locking
     report?: IInspectionReport;
+    publishedReport?: IInspectionReport;
+    payoutSettled?: boolean;
+    reportChecklist?: ReportChecklist;
 }
 
 export interface IInspectionDocument extends IInspectionInput, Document { }
@@ -93,7 +101,21 @@ const InspectionSchema: Schema = new Schema<IInspectionDocument>(
             type: Number,
             default: 0
         },
+        reportChecklist: { type: Schema.Types.Mixed, validate: { validator: (value: unknown) => value === undefined || reportChecklistSchema.safeParse(value).success, message: 'Invalid report checklist' } },
+        publishedReport: { type: Schema.Types.Mixed },
+        payoutSettled: { type: Boolean, default: false },
         report: {
+            pdfStatus: { type: String, enum: ['pending', 'generating', 'ready', 'failed'] },
+            processingToken: String,
+            processingStartedAt: Date,
+            formatVersion: { type: Number, enum: [1, 2] },
+            content: {
+                type: Schema.Types.Mixed,
+                validate: {
+                    validator: (value: unknown) => value === undefined || reportContentSchema.safeParse(value).success,
+                    message: 'Invalid structured report content',
+                },
+            },
             mileage: String,
             exteriorCondition: {
                 type: String,

@@ -1,7 +1,9 @@
+import type { ReportChecklist } from "@/features/inspection/report-checklist";
 import axiosInstance from "@/api/axios";
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 
 export interface InspectionType {
+    reportChecklist?: ReportChecklist;
     _id: string;
     name: string;
     price: number;

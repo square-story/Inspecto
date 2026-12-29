@@ -1,8 +1,11 @@
+import type { ReportChecklist } from "./report-checklist";
+import type { ReportContent } from "./report-content";
 import { IInspector } from "@/types/inspector";
 import { UserState } from "../user/userSlice";
 import { Vehicle } from "../vehicle/vehicleSlice";
 
 export interface IInspectionType {
+    reportChecklist?: ReportChecklist;
     _id: string;
     name: string;
     price: number;
@@ -33,26 +36,31 @@ export interface TimeSlot{
 }
 
 export interface IInspectionReport {
-    mileage: string;
-    exteriorCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    interiorCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    engineCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    tiresCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    lightsCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    brakesCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    suspensionCondition: 'excellent' | 'good' | 'fair' | 'poor';
-    fuelLevel: 'empty' | 'quarter' | 'half' | 'threequarters' | 'full';
+    processingStartedAt?: string;
+    pdfStatus?: 'pending' | 'generating' | 'ready' | 'failed';
+    formatVersion?: 1 | 2;
+    content?: ReportContent;
+    mileage?: string;
+    exteriorCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    interiorCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    engineCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    tiresCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    lightsCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    brakesCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    suspensionCondition?: 'excellent' | 'good' | 'fair' | 'poor';
+    fuelLevel?: 'empty' | 'quarter' | 'half' | 'threequarters' | 'full';
     additionalNotes?: string;
     recommendations?: string;
-    passedInspection: boolean;
+    passedInspection?: boolean;
     photos?: string[];
     status: ReportStatus;
-    submittedAt: Date;
+    submittedAt?: Date;
     reportPdfUrl?: string;
     version: number; 
 }
 
 export interface Inspection {
+    reportChecklist?: ReportChecklist;
     _id: string,
     location: string;
     latitude: string;

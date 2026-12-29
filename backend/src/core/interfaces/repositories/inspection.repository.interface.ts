@@ -1,10 +1,16 @@
+import { IReportRevision } from "../../../models/report-revision.model";
 import { ClientSession } from "mongoose";
-import { IInspectionDocument, IInspectionInput } from "../../../models/inspection.model";
+import { IInspectionDocument, IInspectionInput, IInspectionReport } from "../../../models/inspection.model";
 import { IDayAvailability, TimeSlot } from "../../../models/inspector.model";
 import { BaseRepository } from "../../abstracts/base.repository";
 import { IInspectionStatsFromInspectionDB } from "../../types/inspection.stats.type";
 
 export interface IInspectionRepository extends BaseRepository<IInspectionDocument> {
+    beginReportRevision(id: string, inspectorId: string, expectedVersion: number, reason: string): Promise<IInspectionDocument | null>;
+    listReportRevisions(id: string, page?: number, limit?: number): Promise<IReportRevision[]>;
+    saveReport(id: string, inspectorId: string, expectedVersion: number, report: IInspectionReport): Promise<IInspectionDocument | null>;
+    finishReport(id: string, token: string, pdfUrl: string): Promise<IInspectionDocument | null>;
+    failReport(id: string, token: string): Promise<void>;
     /**
      * Checks if a slot is available for booking.
      * @param inspectorId ObjectId

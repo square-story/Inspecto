@@ -1,0 +1,124 @@
+import { describe, it, expect, jest } from '@jest/globals';
+import inspectionModel, { IInspectionDocument } from '../models/inspection.model';
+import { renderReportHtml } from '../domain/reporting/report-html';
+import { generateInspectionPDF } from '../utils/pdf.utils';
+import { loadReportPhoto } from '../utils/cloudinary.utils';
+import { prepareReportWrite } from '../domain/reporting/report-write';
+jest.mock('../utils/cloudinary.utils', () => ({ loadReportPhoto: jest.fn() }));
+function fixture(): IInspectionDocument {
+    const inspection = new inspectionModel({
+        bookingReference: 'INS-TEST',
+        report: {
+            version: 3,
+            formatVersion: 2,
+            mileage: '1200',
+            fuelLevel: 'half',
+            passedInspection: false,
+            status: 'completed',
+            content: {
+                sections: [
+                    {
+                        id: 'brakes',
+                        title: 'Brakes',
+                        findings: [
+                            {
+                                id: 'pad',
+                                title: 'Brake pad',
+                                outcome: 'assessed',
+                                condition: 'poor',
+                                severity: 'urgent',
+                                observation: '<script>alert(1)</script>',
+                                recommendedAction: 'Replace <pads>',
+                                photoIds: ['photo'],
+                                measurements: [
+                                    { id: 'reading', label: 'Thickness', value: 2, unit: 'mm' },
+                                ],
+                            },
+                        ],
+                    },
+                ],
+                photos: [{ id: 'photo', publicId: 'test/photo', caption: 'Pad evidence' }],
+            },
+        },
+    });
+    // Populated document shapes are supplied without a live database.
+    Object.defineProperty(inspection, 'vehicle', {
+        value: { make: 'Test', vehicleModel: 'Car', registrationNumber: 'TEST-1' },
+    });
+    Object.defineProperty(inspection, 'inspector', {
+        value: { firstName: 'Test', lastName: 'Inspector' },
+    });
+    return inspection;
+}
+describe('report delivery', () => {
+    it('renders evidence, measurements, prioritized actions, and escapes authored HTML', () => {
+        const html = renderReportHtml(fixture(), []);
+        expect(html).toContain('Thickness');
+        expect(html).toContain('2 mm');
+        expect(html).toContain('Recommended actions');
+        expect(html).toContain('Photo 1');
+        expect(html).toContain('&lt;script&gt;');
+        expect(html).not.toContain('<script>');
+        expect(html).toContain('Photo unavailable');
+    });
+    it('keeps legacy ratings and gallery photos renderable', () => {
+        const inspection = fixture();
+        inspection.set('report', {
+            version: 0,
+            mileage: '100',
+            passedInspection: true,
+            brakesCondition: 'fair',
+            photos: ['legacy/photo'],
+        });
+        const html = renderReportHtml(inspection, []);
+        expect(html).toContain('Brakes');
+        expect(html).toContain('fair');
+        expect(html).toContain('General photo evidence');
+    });
+    it('does not publish pending findings', () => {
+        const report = fixture().report!;
+        report.content!.sections[0].findings[0] = {
+            id: 'pending',
+            title: 'Engine',
+            outcome: 'pending',
+            photoIds: [],
+            measurements: [],
+        };
+        expect(() =>
+            prepareReportWrite(
+                {
+                    formatVersion: 2,
+                    mileage: '100',
+                    fuelLevel: 'half',
+                    passedInspection: true,
+                    content: report.content,
+                },
+                false,
+            ),
+        ).toThrow('Complete every assessment');
+    });
+    it('publishes complete structured reports without fake legacy ratings', () => {
+        const report = fixture().report!;
+        const prepared = prepareReportWrite(
+            {
+                formatVersion: 2,
+                mileage: '100',
+                fuelLevel: 'half',
+                passedInspection: false,
+                content: report.content,
+            },
+            false,
+        );
+        expect(prepared.status).toBe('completed');
+        expect(prepared.brakesCondition).toBeUndefined();
+    });
+    it('produces a real PDF despite missing private assets', async () => {
+        jest.mocked(loadReportPhoto).mockRejectedValue(new Error('Asset unavailable'));
+        const inspection = fixture();
+        inspection.report!.additionalNotes = 'Long observation with readable wrapping. '.repeat(200);
+        const buffer = await generateInspectionPDF(inspection);
+        expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
+        expect(buffer.length).toBeGreaterThan(5000);
+        expect((buffer.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(1);
+    }, 30_000);
+});

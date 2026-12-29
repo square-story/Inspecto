@@ -1,6 +1,8 @@
+import { ReportRevision, IReportRevision } from "../models/report-revision.model";
+import vehicleModel from "../models/vehicle.model";
 import { inject, injectable } from "inversify";
 import { BaseRepository } from "../core/abstracts/base.repository";
-import inspectionModel, { IInspectionDocument, IInspectionInput, InspectionStatus } from "../models/inspection.model";
+import inspectionModel, { IInspectionDocument, IInspectionInput, IInspectionReport, InspectionStatus } from "../models/inspection.model";
 import { IDayAvailability, TimeSlot, } from "../models/inspector.model";
 import { IInspectionRepository } from "../core/interfaces/repositories/inspection.repository.interface";
 import { ClientSession } from "mongoose";
@@ -17,6 +19,54 @@ export class InspectionRepository extends BaseRepository<IInspectionDocument> im
   ) {
     super(inspectionModel);
   }
+  async beginReportRevision(id: string, inspectorId: string, expectedVersion: number, reason: string): Promise<IInspectionDocument | null> {
+    return this.model.db.transaction(async session => {
+      const inspection = await this.model.findOne({ _id: id, inspector: inspectorId, status: InspectionStatus.COMPLETED, 'report.status': 'completed', ...(expectedVersion === 0 ? { $or: [{ 'report.version': 0 }, { 'report.version': { $exists: false } }] } : { 'report.version': expectedVersion }) }).session(session);
+      if (!inspection?.report) return null;
+      const previous = inspection.toObject().report!;
+      await ReportRevision.create([{ inspection: inspection._id, version: previous.version, report: previous, reason, createdBy: inspectorId }], { session });
+      const { reportPdfUrl: _pdf, submittedAt: _submitted, ...draft } = previous;
+      return this.model.findOneAndUpdate({ _id: id, 'report.status': 'completed' }, {
+        $set: { publishedReport: previous, payoutSettled: true, report: { ...draft, status: 'draft', pdfStatus: 'pending', version: expectedVersion + 1 } },
+      }, { new: true, session }).exec();
+    });
+  }
+
+  async listReportRevisions(id: string, page = 1, limit = 10): Promise<IReportRevision[]> {
+    return ReportRevision.find({ inspection: id }).sort({ version: -1 }).skip((page - 1) * limit).limit(limit).lean().exec();
+  }
+
+  async saveReport(id: string, inspectorId: string, expectedVersion: number, report: IInspectionReport): Promise<IInspectionDocument | null> {
+    return this.model.findOneAndUpdate({
+      _id: id,
+      inspector: inspectorId,
+      status: { $in: [InspectionStatus.CONFIRMED, InspectionStatus.COMPLETED] },
+      $or: [{ 'report.status': { $ne: 'completed' } }, { status: InspectionStatus.CONFIRMED, 'report.reportPdfUrl': { $in: [null, ''] } }],
+      $and: [
+        expectedVersion === 0 ? { $or: [{ 'report.version': 0 }, { 'report.version': { $exists: false } }] } : { 'report.version': expectedVersion },
+        { $or: [{ 'report.pdfStatus': { $ne: 'generating' } }, { 'report.processingStartedAt': { $lt: new Date(Date.now() - 10 * 60_000) } }] },
+      ],
+    }, { $set: { report: { ...report, version: expectedVersion + 1 } } }, { new: true, runValidators: true }).exec();
+  }
+
+  async finishReport(id: string, token: string, pdfUrl: string): Promise<IInspectionDocument | null> {
+    return this.model.db.transaction(async session => {
+      const inspection = await this.model.findOneAndUpdate({ _id: id, status: { $in: [InspectionStatus.CONFIRMED, InspectionStatus.COMPLETED] }, 'report.processingToken': token }, {
+        $set: { status: InspectionStatus.COMPLETED, 'report.status': 'completed', 'report.pdfStatus': 'ready', 'report.reportPdfUrl': pdfUrl, 'report.submittedAt': new Date() },
+        $unset: { 'report.processingToken': 1, 'report.processingStartedAt': 1 },
+      }, { new: true, session }).exec();
+      if (inspection) await vehicleModel.updateOne({ _id: inspection.vehicle }, { $set: { lastInspectionId: id } }, { session });
+      return inspection;
+    });
+  }
+
+  async failReport(id: string, token: string): Promise<void> {
+    await this.model.updateOne({ _id: id, 'report.processingToken': token }, {
+      $set: { 'report.pdfStatus': 'failed', 'report.status': 'draft' },
+      $unset: { 'report.processingToken': 1, 'report.processingStartedAt': 1 },
+    }).exec();
+  }
+
   async getInspectionStats(inspectorId: string): Promise<IInspectionStatsFromInspectionDB> {
     try {
       const totalInspections = await this.model.countDocuments({
@@ -84,7 +134,7 @@ export class InspectionRepository extends BaseRepository<IInspectionDocument> im
     return await this.model.find({ user: userId }).populate('vehicle').populate('inspector').populate('inspectionType').sort({ date: -1 });
   }
   async findInspectorInspections(inspectorId: string): Promise<IInspectionDocument[]> {
-    return await this.model.find({ inspector: inspectorId, status: InspectionStatus.CONFIRMED }).populate('vehicle').populate('user').populate('inspectionType').sort({ date: -1 });
+    return await this.model.find({ inspector: inspectorId, status: { $in: [InspectionStatus.CONFIRMED, InspectionStatus.COMPLETED] } }).populate('vehicle').populate('user').populate('inspectionType').sort({ date: -1 });
   }
   async existingInspection(data: { date: Date, inspector: string, timeSlot: TimeSlot }, session: ClientSession): Promise<IInspectionDocument | null> {
     return await this.model.findOne({

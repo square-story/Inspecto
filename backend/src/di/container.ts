@@ -1,3 +1,5 @@
+import { IReportService } from "../core/interfaces/services/report.service.interface";
+import { ReportService } from "../services/report.service";
 import { Container } from "inversify";
 import { TYPES } from "./types";
 
@@ -112,6 +114,7 @@ import { InspectionTypeController } from "../controllers/inspection-type.control
 
 
 const container = new Container();
+container.bind<IReportService>(TYPES.ReportService).to(ReportService);
 
 
 //Admin

@@ -1,3 +1,5 @@
+import { customerInspection } from "../domain/reporting/customer-report";
+import { defaultReportChecklist } from "../domain/reporting/report-checklist";
 import mongoose, { ClientSession } from "mongoose";
 import { IInspectionInput, IInspectionDocument, InspectionStatus } from "../models/inspection.model";
 import { TimeSlot, WeeklyAvailability } from "../models/inspector.model";
@@ -27,6 +29,19 @@ export class InspectionService implements IInspectionService {
         @inject(TYPES.WalletRepository) private _walletRepository: IWalletRepository,
     ) {
     }
+    async getInspectionForViewer(id: string, viewerId: string, role: string): Promise<IInspectionDocument | null> {
+        const inspection = await this.getInspectionById(id);
+        if (!inspection) return null;
+        const owner = role === 'inspector' ? inspection.inspector : role === 'user' ? inspection.user : undefined;
+        if (!owner || String((owner as unknown as { _id: Types.ObjectId })._id) !== viewerId) {
+            throw new ServiceError('Inspection access denied');
+        }
+        if (role === 'inspector' && inspection.status === InspectionStatus.CONFIRMED && inspection.report?.status === 'completed' && !inspection.report.reportPdfUrl) {
+            const recovering = inspection.$clone(); recovering.set('report.status', 'draft'); recovering.set('report.pdfStatus', 'failed'); return recovering;
+        }
+        return role === 'user' ? customerInspection(inspection) : inspection;
+    }
+
     async getStatsAboutInspector(inspectorId: string): Promise<IInspectionStats> {
         try {
             const { completedInspections, pendingInspections, totalInspections } = await this._inspectionRepository.getInspectionStats(inspectorId);
@@ -55,7 +70,7 @@ export class InspectionService implements IInspectionService {
 
     async getUserInspections(userId: string): Promise<IInspectionDocument[]> {
         try {
-            return await this._inspectionRepository.find({ user: userId });
+            return (await this._inspectionRepository.find({ user: userId })).map(customerInspection);
         } catch (error) {
             if (error instanceof Error) {
                 throw new ServiceError(`Error getting user inspections: ${error.message}`);
@@ -88,7 +103,7 @@ export class InspectionService implements IInspectionService {
 
     async getInspectionById(id: string): Promise<IInspectionDocument | null> {
         try {
-            return await this._inspectionRepository.findById(new Types.ObjectId(id), ['vehicle', 'user', 'inspector']);
+            return await this._inspectionRepository.findById(new Types.ObjectId(id), ['vehicle', 'user', 'inspector', 'inspectionType']);
         } catch (error) {
             if (error instanceof Error) {
                 throw new ServiceError(`Error getting inspection by ID: ${error.message}`);
@@ -99,7 +114,7 @@ export class InspectionService implements IInspectionService {
 
     async findInspections(userId: string): Promise<IInspectionDocument[]> {
         try {
-            return await this._inspectionRepository.findUserInspections(userId);
+            return (await this._inspectionRepository.findUserInspections(userId)).map(customerInspection);
         } catch (error) {
             if (error instanceof Error) {
                 throw new ServiceError(`Error finding inspections: ${error.message}`);
@@ -148,6 +163,7 @@ export class InspectionService implements IInspectionService {
     }
 
     async createInspection(data: IInspectionInput): Promise<{ booking: IInspectionDocument; amount: number; walletDeduction: number; remainingAmount: number }> {
+        if (data.report || data.publishedReport || data.payoutSettled !== undefined || data.reportChecklist) throw new ServiceError('Booking requests cannot set reporting metadata');
         const session: ClientSession = await mongoose.startSession();
         session.startTransaction();
         try {
@@ -218,6 +234,7 @@ export class InspectionService implements IInspectionService {
                     existingBooking.id,
                     {
                         ...data,
+                        reportChecklist: inspectionType.reportChecklist ?? defaultReportChecklist(),
                         bookingReference,
                         status: InspectionStatus.PENDING,
                         version: existingBooking.version + 1
@@ -228,6 +245,7 @@ export class InspectionService implements IInspectionService {
                 // Create new booking if no existing one found
                 booking = await this._inspectionRepository.createInspection({
                     ...data,
+                    reportChecklist: inspectionType.reportChecklist ?? defaultReportChecklist(),
                     bookingReference,
                     version: 0,
                     status: InspectionStatus.PENDING,

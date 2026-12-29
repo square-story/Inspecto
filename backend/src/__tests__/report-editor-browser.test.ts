@@ -1,0 +1,338 @@
+import { afterAll, beforeAll, describe, it, expect } from '@jest/globals';
+import { createServer, Server } from 'http';
+import { existsSync } from 'fs';
+import { readFile } from 'fs/promises';
+import { resolve, extname } from 'path';
+import puppeteer, { Browser, Page } from 'puppeteer';
+const root = resolve(__dirname, '../../../frontend/dist');
+const browserTests = existsSync(resolve(root, 'index.html')) ? describe : describe.skip;
+browserTests('built report editor with stubbed API', () => {
+    let server: Server;
+    let browser: Browser;
+    let origin: string;
+    beforeAll(async () => {
+        server = createServer(async (request, response) => {
+            const path = new URL(request.url || '/', 'http://localhost').pathname;
+            const target = path.startsWith('/assets/')
+                ? resolve(root, `.${path}`)
+                : resolve(root, 'index.html');
+            if (!target.startsWith(`${root}/`)) {
+                response.writeHead(404).end();
+                return;
+            }
+            try {
+                const data = await readFile(target);
+                response.setHeader(
+                    'Content-Type',
+                    (
+                        {
+                            '.js': 'application/javascript',
+                            '.css': 'text/css',
+                            '.html': 'text/html',
+                        } as Record<string, string>
+                    )[extname(target)] || 'application/octet-stream',
+                );
+                response.end(data);
+            } catch {
+                response.writeHead(404).end();
+            }
+        });
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('No browser test port');
+        origin = `http://127.0.0.1:${address.port}`;
+        browser = await puppeteer.launch({
+            headless: true,
+            args: [
+                '--no-sandbox',
+                '--disable-setuid-sandbox',
+                '--use-fake-device-for-media-stream',
+                '--use-fake-ui-for-media-stream',
+            ],
+        });
+    });
+    afterAll(async () => {
+        await browser?.close();
+        if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+    async function openEditor(hold: { upload?: Promise<void>; draft?: Promise<void> } = {}) {
+        const page = await browser.newPage();
+        const errors: string[] = [];
+        page.on('pageerror', (error) => errors.push(String(error)));
+        await page.evaluateOnNewDocument(() => {
+            Object.defineProperty(window, 'Stripe', {
+                value: () => ({ _registerWrapper: () => undefined }),
+                configurable: true,
+            });
+            localStorage.setItem('accessToken', 'browser-test-only');
+            localStorage.setItem('role', 'inspector');
+            localStorage.setItem('userStatus', 'active');
+        });
+        const report = {
+            formatVersion: 2,
+            status: 'draft',
+            version: 0,
+            mileage: '100',
+            fuelLevel: 'half',
+            passedInspection: true,
+            content: {
+                sections: [
+                    {
+                        id: 'brakes',
+                        title: 'Brakes',
+                        findings: [
+                            {
+                                id: 'pads',
+                                title: 'Brake pads',
+                                outcome: 'assessed',
+                                condition: 'good',
+                                photoIds: ['photo'],
+                                measurements: [],
+                            },
+                        ],
+                    },
+                ],
+                photos: [{ id: 'photo', publicId: 'test/photo', caption: 'Brake evidence' }],
+            },
+        };
+        const inspection = {
+            _id: '507f1f77bcf86cd799439011',
+            bookingReference: 'BROWSER-TEST',
+            status: 'confirmed',
+            vehicle: { make: 'Test', vehicleModel: 'Car', registrationNumber: 'TEST' },
+            inspectionType: { name: 'Basic' },
+            report,
+        };
+        const writes: { expectedVersion: number; reportData: typeof report }[] = [];
+        await page.setRequestInterception(true);
+        let uploads = 0;
+        page.on('request', async (request) => {
+            const url = request.url();
+            if (request.method() === 'OPTIONS') {
+                void request.respond({
+                    status: 204,
+                    headers: {
+                        'Access-Control-Allow-Origin': origin,
+                        'Access-Control-Allow-Credentials': 'true',
+                        'Access-Control-Allow-Headers': 'authorization,content-type',
+                        'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+                    },
+                });
+                return;
+            }
+            if (request.resourceType() === 'fetch' || request.resourceType() === 'xhr') {
+                let data: unknown = {};
+                if (url.includes('/inspector/details'))
+                    data = {
+                        _id: 'inspector',
+                        firstName: 'Test',
+                        lastName: 'Inspector',
+                        isCompleted: true,
+                        isListed: true,
+                        profile_image: '',
+                        status: 'APPROVED',
+                    };
+                else if (url.includes('/submit-report')) {
+                    const payload = JSON.parse(
+                        request.postData() || '{}',
+                    ) as (typeof writes)[number];
+                    writes.push(payload);
+                    await hold.draft;
+                    Object.assign(report, payload.reportData, { version: report.version + 1 });
+                    data = { report, pdfUrl: '' };
+                } else if (url.includes('/image/upload')) {
+                    uploads++;
+                    await hold.upload;
+                    data = { public_id: 'test/upload-' + uploads };
+                } else if (url.includes('/inspections/')) data = { inspection };
+                else if (url.includes('/signed-url'))
+                    data = {
+                        signedUrl:
+                            'data:image/svg+xml,' +
+                            encodeURIComponent(
+                                '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="white"/></svg>',
+                            ),
+                    };
+                else if (url.includes('/inspections')) data = { inspections: [inspection] };
+                void request.respond({
+                    status: 200,
+                    contentType: 'application/json',
+                    headers: {
+                        'Access-Control-Allow-Origin': origin,
+                        'Access-Control-Allow-Credentials': 'true',
+                    },
+                    body: JSON.stringify(data),
+                });
+            } else if (url.startsWith(origin) || url.startsWith('data:')) void request.continue();
+            else void request.respond({ status: 204, body: '' });
+        });
+        await page.goto(`${origin}/inspector/dashboard/inspection/${inspection._id}`, {
+            waitUntil: 'networkidle0',
+        });
+        await page.waitForSelector('input[id="mileage"]');
+        return { page, writes, errors };
+    }
+
+    async function click(page: Page, label: string) {
+        await page.waitForFunction(
+            (text) =>
+                Array.from(document.querySelectorAll('button')).some(
+                    (button) => button.textContent?.trim() === text && !button.matches(':disabled'),
+                ),
+            {},
+            label,
+        );
+        await page.evaluate(
+            (text) =>
+                Array.from(document.querySelectorAll('button'))
+                    .find((button) => button.textContent?.trim() === text)!
+                    .click(),
+            label,
+        );
+    }
+    it('loads, saves a versioned draft, links evidence, and validates pending findings', async () => {
+        const { page, writes, errors } = await openEditor();
+        await page.locator('input[id="mileage"]').fill('150');
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        expect(writes[0].expectedVersion).toBe(0);
+        expect(writes[0].reportData.mileage).toBe('150');
+        expect(writes[0].reportData.content.sections[0].findings[0].photoIds).toEqual(['photo']);
+        await click(page, 'Add finding');
+        await click(page, 'Review report');
+        await page.waitForFunction(() =>
+            document.body.textContent?.includes('record an assessment or limitation'),
+        );
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 30_000);
+
+    it('draws visible marks, undoes them and preserves the original on save', async () => {
+        const { page, writes, errors } = await openEditor();
+        await click(page, 'Annotate photo');
+        const selector = 'canvas[aria-label^="Photo annotation"]';
+        await page.waitForSelector(selector, { visible: true });
+        const painted = () =>
+            page.evaluate(
+                () =>
+                    new Promise((resolve) =>
+                        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+                    ),
+            );
+        const redPixels = () =>
+            page.$eval(selector, (node) => {
+                const canvas = node as HTMLCanvasElement;
+                const pixels = canvas
+                    .getContext('2d')!
+                    .getImageData(0, 0, canvas.width, canvas.height).data;
+                let count = 0;
+                for (let i = 0; i < pixels.length; i += 4)
+                    if (pixels[i] > 180 && pixels[i + 1] < 90 && pixels[i + 2] < 90) count++;
+                return count;
+            });
+        for (const tool of ['arrow', 'rectangle', 'circle', 'text']) {
+            if (tool !== 'arrow') await click(page, tool);
+            if (tool === 'text') await page.type('#annotation-label', 'Wear');
+            const box = await page.$eval(selector, (canvas) => {
+                canvas.scrollIntoView({ block: 'center', behavior: 'instant' });
+                const { x, y, width, height } = canvas.getBoundingClientRect();
+                return { x, y, width, height };
+            });
+            await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.4);
+            await page.mouse.down();
+            await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.8, { steps: 3 });
+            await page.mouse.up();
+            await painted();
+            expect(await redPixels()).toBeGreaterThan(100);
+            if (tool !== 'text') {
+                await click(page, 'Undo');
+                await painted();
+                expect(await redPixels()).toBe(0);
+            }
+        }
+        await click(page, 'Save annotation');
+        await page.waitForFunction(() =>
+            document.body.textContent?.includes('View original evidence'),
+        );
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        expect(writes[0].reportData.content.photos[0]).toMatchObject({
+            publicId: 'test/upload-1',
+            originalPublicId: 'test/photo',
+        });
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 30000);
+
+    it('explains a denied camera permission and restores file attachment on cancel', async () => {
+        const { page, errors } = await openEditor();
+        await page.evaluate(() => {
+            navigator.mediaDevices.getUserMedia = () =>
+                Promise.reject(new DOMException('Denied', 'NotAllowedError'));
+        });
+        await click(page, 'Take photo');
+        await page.waitForFunction(() =>
+            document.body.textContent?.includes('Camera access denied'),
+        );
+        await click(page, 'Cancel');
+        await page.waitForSelector('#report-attach:enabled');
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 15000);
+
+    it('captures and retakes without uploading until accepted, then links the finding', async () => {
+        let release!: () => void;
+        const upload = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const { page, writes, errors } = await openEditor({ upload });
+        await click(page, 'Take photo');
+        await click(page, 'Capture photo');
+        await click(page, 'Retake');
+        await click(page, 'Capture photo');
+        await click(page, 'Cancel');
+        await click(page, 'Take evidence photo');
+        await click(page, 'Capture photo');
+        await click(page, 'Use photo');
+        await page.locator('#mileage').fill('180');
+        await new Promise((resolve) => setTimeout(resolve, 15500));
+        expect(writes).toHaveLength(0);
+        release();
+        await page.waitForFunction(() =>
+            document.body.textContent?.includes('Photo evidence (2/100)'),
+        );
+        expect(await page.evaluate(() => document.activeElement?.id)).toBe('mileage');
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        const { photos, sections } = writes[0].reportData.content;
+        expect(photos[1].publicId).toBe('test/upload-1');
+        expect(sections[0].findings[0].photoIds).toEqual(['photo', photos[1].id]);
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 45000);
+
+    it('waits for idle and retains edits made during a pending autosave', async () => {
+        let release!: () => void;
+        const draft = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const { page, writes, errors } = await openEditor({ draft });
+        await page.locator('#mileage').fill('200');
+        await new Promise((resolve) => setTimeout(resolve, 8000));
+        await page.locator('#mileage').fill('201');
+        await new Promise((resolve) => setTimeout(resolve, 8000));
+        expect(writes).toHaveLength(0);
+        await page.waitForFunction(() => document.body.textContent?.includes('Saving…'));
+        await page.locator('#mileage').fill('202');
+        release();
+        await page.waitForFunction(() => document.body.textContent?.includes('Unsaved changes'));
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        expect(writes.map((w) => [w.expectedVersion, w.reportData.mileage])).toEqual([
+            [0, '201'],
+            [1, '202'],
+        ]);
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 50000);
+});

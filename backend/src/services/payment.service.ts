@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 import appConfig from "../config/app.config";
 import { PaymentStatus } from "../models/payment.model";
-import mongoose, { ObjectId, Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import { InspectionStatus } from "../models/inspection.model";
 import { IPaymentService } from "../core/interfaces/services/payment.service.interface";
 import { inject, injectable } from "inversify";
@@ -11,11 +11,7 @@ import { IInspectionRepository } from "../core/interfaces/repositories/inspectio
 import { IInspectionService } from "../core/interfaces/services/inspection.service.interface";
 import { ServiceError } from "../core/errors/service.error";
 import { IWalletRepository } from "../core/interfaces/repositories/wallet.repository.interface";
-import { TransactionStatus, TransactionType, WalletOwnerType } from "../models/wallet.model";
-import { INotificationService } from "../core/interfaces/services/notification.service.interface";
-import { NotificationType } from "../models/notification.model";
 import { IInspector } from "../models/inspector.model";
-import { IUsers } from "../models/user.model";
 import { IInspectionTypeRepository } from "../core/interfaces/repositories/inspection-type.repository.interface";
 
 export const stripe = new Stripe(appConfig.stripSecret, {
@@ -31,7 +27,6 @@ export class PaymentService implements IPaymentService {
         @inject(TYPES.InspectionRepository) private _inspectionRepository: IInspectionRepository,
         @inject(TYPES.WalletRepository) private _walletRepository: IWalletRepository,
         @inject(TYPES.InspectionService) private _inspectionService: IInspectionService,
-        @inject(TYPES.NotificationService) private _notificationService: INotificationService,
         @inject(TYPES.InspectionTypeRepository) private _inspectionTypeRepository: IInspectionTypeRepository,
     ) {
     }
@@ -246,102 +241,11 @@ export class PaymentService implements IPaymentService {
             const platformFee = inspectionType.platformFee;
             const totalAmount = inspectionType.price + platformFee;
             const inspectorAmount = totalAmount - platformFee;
+            if (!Number.isFinite(platformFee) || !Number.isFinite(inspectorAmount) || platformFee < 0 || inspectorAmount < 0) throw new ServiceError('Invalid inspection payout amounts');
 
-            let inspectorWallet = await this._walletRepository.findOne({
-                owner: inspection.inspector,
-                ownerType: WalletOwnerType.INSPECTOR
-            })
-
-            if (!inspectorWallet) {
-                inspectorWallet = await this._walletRepository.create({
-                    owner: inspection.inspector,
-                    ownerType: WalletOwnerType.INSPECTOR,
-                    balance: 0,
-                    pendingBalance: 0,
-                    transactions: []
-                });
-            }
-
-            let adminWallet = await this._walletRepository.findOne({
-                ownerType: WalletOwnerType.ADMIN
-            })
-
-            if (!adminWallet) {
-                adminWallet = await this._walletRepository.create({
-                    owner: new mongoose.Types.ObjectId() as unknown as ObjectId,
-                    ownerType: WalletOwnerType.ADMIN,
-                    balance: 0,
-                    pendingBalance: 0,
-                    transactions: []
-                })
-            }
-
-
-            await this._walletRepository.findOneAndUpdate(
-                { _id: inspectorWallet._id },
-                {
-                    $inc: {
-                        balance: inspectorAmount,
-                        totalEarned: inspectorAmount
-                    },
-                    $push: {
-                        transactions: {
-                            amount: inspectorAmount,
-                            type: TransactionType.EARNED,
-                            status: TransactionStatus.COMPLETED,
-                            reference: inspectionId,
-                            description: `Earnings from inspection #${inspection.bookingReference}`
-                        }
-                    }
-                },
+            await this._walletRepository.settleInspectionEarnings(
+                inspectionId, String((inspection.inspector as unknown as IInspector)._id), inspectorAmount, platformFee
             );
-
-            await this._walletRepository.findOneAndUpdate(
-                { _id: adminWallet._id },
-                {
-                    $inc: {
-                        balance: platformFee,
-                        totalEarned: platformFee
-                    },
-                    $push: {
-                        transactions: {
-                            amount: platformFee,
-                            type: TransactionType.PLATFORM_FEE,
-                            status: TransactionStatus.COMPLETED,
-                            reference: inspectionId,
-                            description: `Platform fee from inspection #${inspection.bookingReference}`
-                        }
-                    }
-                },
-            );
-
-            const inspector = inspection.inspector as unknown as IInspector;
-            const user = inspection.user as unknown as IUsers;
-
-            // Notify inspector about the earnings
-            await this._notificationService.createAndSendNotification(
-                String(inspector._id),
-                'Inspector',
-                NotificationType.PAYMENT_RECEIVED,
-                'Payment Received',
-                `You have received a payment of ${inspectorAmount} for inspection #${inspection.bookingReference}`,
-                {
-                    inspectionId: inspection._id,
-                    amount: inspectorAmount
-                }
-            );
-
-            await this._notificationService.createAndSendNotification(
-                String(user._id),
-                'User',
-                NotificationType.INSPECTION_COMPLETED,
-                'Inspection Report Successful',
-                `Your Inspection is completed ready to download`,
-                {
-                    inspectionId: inspection._id,
-                    amount: inspectorAmount
-                }
-            )
 
             return { platformFee, inspectorEarnings: inspectorAmount }
         } catch (error) {

@@ -3,6 +3,7 @@ import { TimeSlot } from "../../../models/inspector.model";
 import { IInspectionStats } from "../../types/inspection.stats.type";
 
 export interface IInspectionService {
+    getInspectionForViewer(id: string, viewerId: string, role: string): Promise<IInspectionDocument | null>;
     createInspection(data: IInspectionInput): Promise<{
         booking: IInspectionDocument;
         amount: number;
