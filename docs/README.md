@@ -2,7 +2,9 @@
 
 ## Reporting system
 
-Start with [Reporting system architecture](architecture/reporting-foundation.md) for the data model, API, lifecycle, compatibility rules, implementation checkpoints, and verification commands.
+Start with the [reporting release architecture and rollout guide](architecture/reporting-release.md) for release scope, data flow, deployment checks, failure recovery and rollback.
+
+See [Reporting system architecture](architecture/reporting-foundation.md) for the data model, API, lifecycle, compatibility rules, implementation checkpoints, and verification commands.
 
 Implementation notes:
 
@@ -12,4 +14,4 @@ Implementation notes:
 - [Controlled report corrections](architecture/reporting-revisions.md)
 - [Annotations and damage maps](architecture/reporting-visual-evidence.md)
 
-The upgrade is committed on `feat/reporting-system-upgrade`. Deployments require a MongoDB replica set/Atlas and the configured Cloudinary preset/account. Local automated checks use isolated or stubbed services and do not modify production data.
+Deployments require a MongoDB replica set/Atlas and the configured Cloudinary preset/account. Local automated checks use isolated or stubbed services and do not modify production data.

@@ -1,7 +1,6 @@
 # Reporting system architecture
 
-Status: structured reporting implemented, including publication.
-Branch: `feat/reporting-system-upgrade`.
+See the [release architecture and rollout guide](reporting-release.md) for operational prerequisites, customer impact and recovery instructions.
 
 ## Start here
 
@@ -193,7 +192,6 @@ For a manual check, open an assigned inspection with test data. Capture a photo 
 - Suggested shots are advisory; required-shot exception policies are not enabled.
 - Canvas annotations are optional; captions/observations and text locations remain available alternatives.
 - There is no destructive migration or automatic financial reversal.
-- Changes are committed locally; deployment is a separate action.
 
 ## Implementation checkpoints
 
