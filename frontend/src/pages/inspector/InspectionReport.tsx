@@ -34,6 +34,8 @@ import {
     ReportEvidenceHandle,
 } from '@/components/inspector/ReportEvidenceEditor';
 
+const AUTOSAVE_IDLE_MS = 15_000;
+
 export type InspectionFormValues = ReportFormValues;
 export default function InspectionReportPage() {
     const { id } = useParams<{ id: string }>();
@@ -41,7 +43,11 @@ export default function InspectionReportPage() {
     const [inspection, setInspection] = useState<Inspection>();
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
-    const [saving, setSaving] = useState(false);
+    const [saveMode, setSaveMode] = useState<'background' | 'manual'>();
+    const saving = !!saveMode;
+    const [composing, setComposing] = useState(false);
+    const [newerEdits, setNewerEdits] = useState(false);
+    const editSequence = useRef(0);
     const [pendingUploads, setPendingUploads] = useState(false);
     const [saveState, setSaveState] = useState('Not saved');
     const [issues, setIssues] = useState<ReportIssue[]>([]);
@@ -56,12 +62,15 @@ export default function InspectionReportPage() {
         name: 'content.sections',
         keyName: 'fieldKey',
     });
-    const dirty = form.formState.isDirty;
+    const dirty = form.formState.isDirty || newerEdits;
     const recoveryKey = `inspecto-report-${id}`;
     useEffect(() => {
         let active = true;
         setLoading(true);
         setLoadError('');
+        setNewerEdits(false);
+        setPendingUploads(false);
+        setSaveState('Not saved');
         setConflict(false);
         setReviewing(false);
         void (async () => {
@@ -90,20 +99,24 @@ export default function InspectionReportPage() {
             active = false;
         };
     }, [id, form]);
+    const storeRecovery = useCallback(() => {
+        try {
+            sessionStorage.setItem(
+                recoveryKey,
+                JSON.stringify({ values: form.getValues(), version: version.current }),
+            );
+        } catch {
+            // Storage is optional. Server saves remain authoritative.
+        }
+    }, [form, recoveryKey]);
     useEffect(() => {
-        const subscription = form.watch((values, info) => {
+        const subscription = form.watch((_, info) => {
             if (!info.name) return;
-            try {
-                sessionStorage.setItem(
-                    recoveryKey,
-                    JSON.stringify({ values, version: version.current }),
-                );
-            } catch {
-                /* Storage is optional; server saves remain authoritative. */
-            }
+            editSequence.current++;
+            storeRecovery();
         });
         return () => subscription.unsubscribe();
-    }, [form, recoveryKey]);
+    }, [form, storeRecovery]);
     useEffect(() => {
         const warn = (event: BeforeUnloadEvent) => {
             if (dirty || pendingUploads) {
@@ -124,7 +137,8 @@ export default function InspectionReportPage() {
             )
                 return;
             savingRef.current = true;
-            setSaving(true);
+            const sentSequence = editSequence.current;
+            setSaveMode(automatic ? 'background' : 'manual');
             setSaveState(draft ? 'Saving…' : 'Generating report…');
             try {
                 const result = await InspectionService.submitInspectionReport(
@@ -137,9 +151,13 @@ export default function InspectionReportPage() {
                 setInspection((current) =>
                     current ? { ...current, report: result.report } : current,
                 );
-                form.reset(values, { keepValues: true });
+                // A background response only acknowledges the snapshot it sent.
+                const changed = sentSequence !== editSequence.current;
+                form.reset(values, { keepValues: true, keepDirty: changed });
+                setNewerEdits(changed);
+                if (draft) storeRecovery();
                 setSaveState(
-                    draft ? `Saved at ${new Date().toLocaleTimeString()}` : 'Report submitted',
+                    changed ? 'Unsaved changes' : draft ? `Saved at ${new Date().toLocaleTimeString()}` : 'Report submitted',
                 );
                 if (!draft) {
                     sessionStorage.removeItem(recoveryKey);
@@ -161,19 +179,29 @@ export default function InspectionReportPage() {
                 if (!automatic) toast.error(message);
             } finally {
                 savingRef.current = false;
-                setSaving(false);
+                setSaveMode(undefined);
             }
         },
-        [conflict, pendingUploads, inspection?.report?.status, id, form, navigate, recoveryKey],
+        [conflict, pendingUploads, inspection?.report?.status, id, form, navigate, recoveryKey, storeRecovery],
     );
     useEffect(() => {
-        if (!dirty || loading || saving || pendingUploads || conflict) return;
-        const timer = window.setTimeout(() => {
-            const parsed = reportFormSchema.safeParse(form.getValues());
-            if (parsed.success) void save(parsed.data, true, true);
-        }, 5000);
-        return () => window.clearTimeout(timer);
-    }, [dirty, loading, saving, pendingUploads, conflict, form, save]);
+        if (!dirty || loading || saving || pendingUploads || conflict || composing) return;
+        let timer: number;
+        const schedule = () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => {
+                const parsed = reportFormSchema.safeParse(form.getValues());
+                if (parsed.success) void save(parsed.data, true, true);
+            }, AUTOSAVE_IDLE_MS);
+        };
+        schedule();
+        // isDirty only flips on the first change. Restart on every edit, including field arrays.
+        const subscription = form.watch(schedule);
+        return () => {
+            subscription.unsubscribe();
+            window.clearTimeout(timer);
+        };
+    }, [dirty, loading, saving, pendingUploads, conflict, composing, form, save]);
     function review(values: ReportFormValues) {
         const missing = completionIssues(values);
         setIssues(missing);
@@ -236,7 +264,7 @@ export default function InspectionReportPage() {
             <Button
                 variant="ghost"
                 onClick={() => {
-                    if (!dirty || window.confirm('Leave this report? Unsaved changes may be lost.'))
+                    if ((!dirty && !pendingUploads) || window.confirm('Leave this report? Unsaved changes may be lost.'))
                         navigate('/inspector/dashboard/inspection');
                 }}
             >
@@ -257,11 +285,11 @@ export default function InspectionReportPage() {
                     </p>
                     <p>
                         Record observations and link evidence to each finding. Drafts save
-                        automatically after five seconds when valid.
+                        after 15 seconds of inactivity. Autosave pauses during photo capture, uploads and annotation.
                     </p>
                 </CardContent>
                 <CardFooter className="flex flex-wrap gap-2">
-                    <Button variant="outline" onClick={recover} disabled={readOnly || saving}>
+                    <Button variant="outline" onClick={recover} disabled={readOnly || saving || pendingUploads || conflict}>
                         Restore local draft
                     </Button>
                     {(conflict || inspection.report?.pdfStatus === 'generating') && (
@@ -273,6 +301,8 @@ export default function InspectionReportPage() {
             </Card>
             <FormProvider {...form}>
                 <form
+                    onCompositionStart={() => setComposing(true)}
+                    onCompositionEnd={() => setComposing(false)}
                     onSubmit={form.handleSubmit(review, () => {
                         setIssues([
                             { message: 'Complete the highlighted fields before reviewing.' },
@@ -282,7 +312,7 @@ export default function InspectionReportPage() {
                     className="flex flex-col gap-6"
                 >
                     <fieldset
-                        disabled={readOnly || saving || conflict}
+                        disabled={readOnly || saveMode === 'manual' || conflict}
                         className="flex flex-col gap-6"
                     >
                         <Card>

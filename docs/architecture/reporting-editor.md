@@ -10,7 +10,10 @@ Old draft ratings are projected into structured findings only when present. New 
 
 ## Draft lifecycle
 
-Valid drafts save after five seconds; manual save remains available. Every request supplies the last acknowledged report version. A stale save pauses editing and asks the inspector to reload. Publication failures also require reloading because the server may already have saved a new version. Pending uploads prevent saves/submission. Navigation and tab closure warn about unsaved data.
+Valid drafts save after 15 seconds of inactivity. Each edit restarts the timer. Text composition and pending evidence work suspend it until a fresh idle period. Manual save remains available when evidence is ready.
+
+Background saves keep inputs editable. The response acknowledges only its submitted snapshot. Edits made during a request retain their dirty state and recovery data against the acknowledged revision, ready for the next save.
+ Every request supplies the last acknowledged report version. A stale save pauses editing and asks the inspector to reload. Publication failures also require reloading because the server may already have saved a new version. Pending uploads prevent saves/submission. Navigation and tab closure warn about unsaved data.
 
 Session storage retains form data for recovery in the same tab; it stores no image bytes. Restore rejects a draft from another server revision. Storage failure does not prevent server saves. This is not offline synchronization.
 
