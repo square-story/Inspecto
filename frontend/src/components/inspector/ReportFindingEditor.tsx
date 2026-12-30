@@ -235,7 +235,11 @@ export function ReportSectionEditor({
         keyName: 'fieldKey',
     });
     return (
-        <section className="flex flex-col gap-4" aria-label={`Inspection section ${index + 1}`}>
+        <section
+            id={`edit-section-${index}`}
+            className="flex scroll-mt-4 flex-col gap-4"
+            aria-label={`Inspection section ${index + 1}`}
+        >
             <ReportTextField
                 name={`content.sections.${index}.title`}
                 label={`Section ${index + 1}`}

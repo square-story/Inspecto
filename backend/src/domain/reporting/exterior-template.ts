@@ -208,6 +208,6 @@ export function exteriorDrawing(marks: readonly ExteriorMark[]) {
     return exteriorParts.map((part) => {
         const index = rows.findIndex((row) => row.part.id === part.id);
         const style = rows[index]?.style ?? exteriorPalette.unrecorded;
-        return { ...part, ...{ condition: style.label, fill: style.fill, number: index + 1 } };
+        return { ...part, condition: style.label, fill: style.fill, number: index + 1 };
     });
 }

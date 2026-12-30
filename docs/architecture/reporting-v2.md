@@ -117,3 +117,7 @@ The template supplies ordered paths, fixed trim details, colours and marker cent
 ### Step 3 · Editing and evidence
 
 [ExteriorEditor](../../frontend/src/components/inspector/ExteriorEditor.tsx) owns a temporary panel sheet. Only Save panel and Clear panel write through React Hook Form. The independent card appears immediately after vehicle details, before the potentially long gallery. Its native picker can reach a narrow bumper without precise touch. [ReportEvidenceEditor](../../frontend/src/components/inspector/ReportEvidenceEditor.tsx) stores the destination on each queued file so a retry still knows its panel or finding. The editor locks panel changes during unresolved uploads, and changes invalidate a previously opened review.
+
+### Step 4 · Navigation
+
+The editor jump bar follows the live section titles with separate links for Exterior map and Photos. Each linked photo number returns to its editable evidence card. In review, the customer view and history, selecting a recorded panel navigates to its numbered row. Each report supplies its own anchor prefix so a previous revision cannot redirect a reader to the current report's notes.

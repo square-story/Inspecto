@@ -162,10 +162,20 @@ export function ReportDocument({
                         <CardTitle>Exterior condition</CardTitle>
                     </CardHeader>
                     <CardContent className="grid min-w-0 gap-6 lg:grid-cols-2">
-                        <ExteriorDiagram marks={marks} />
+                        <div className="space-y-2">
+                            <p className="text-sm text-muted-foreground">
+                                Select a numbered panel for its notes and evidence.
+                            </p>
+                            <ExteriorDiagram marks={marks} anchorPrefix={idPrefix} />
+                        </div>
                         <ol className="min-w-0 space-y-4">
                             {exteriorRows(marks).map(({ part, mark, style }, index) => (
-                                <li key={part.id} className="space-y-2 border-b pb-4">
+                                <li
+                                    key={part.id}
+                                    id={`${idPrefix}panel-${part.id}`}
+                                    tabIndex={-1}
+                                    className="scroll-mt-6 space-y-2 border-b pb-4 target:bg-muted"
+                                >
                                     <h3 className="font-semibold">
                                         {index + 1}. {part.label}
                                     </h3>

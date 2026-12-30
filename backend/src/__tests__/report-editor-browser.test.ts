@@ -216,8 +216,11 @@ browserTests('built report editor with stubbed API', () => {
         const door = '[data-panel="front-left-door"]';
         const row = '[data-recorded-panel="front-left-door"]';
         await page.waitForSelector(door);
-        await page.$eval(diagram, (node) =>
-            node.scrollIntoView({ block: 'start', behavior: 'instant' }),
+        await page.tap('a[href="#exterior-condition"]');
+        await page.waitForFunction(
+            () =>
+                window.location.hash === '#exterior-condition' &&
+                document.getElementById('exterior-condition')!.getBoundingClientRect().top < 40,
         );
         const targets = await page.$eval(
             '#exterior-condition svg',
@@ -283,6 +286,10 @@ browserTests('built report editor with stubbed API', () => {
         await click(page, 'Review report');
         await page.waitForFunction(() => document.body.textContent?.includes('1. Front-left door'));
         expect(await page.$$('[data-panel="front-left-door"]')).toHaveLength(2);
+        await page.tap('a[href="#report-1-panel-front-left-door"] path');
+        await page.waitForFunction(() =>
+            document.querySelector(':target')?.textContent?.includes('Crease near handle'),
+        );
         await click(page, 'Continue editing');
         await click(page, 'Remove photo');
         await page.waitForFunction(

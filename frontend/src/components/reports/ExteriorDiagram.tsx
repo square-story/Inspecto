@@ -11,8 +11,10 @@ import {
 export function ExteriorDiagram({
     marks,
     onSelect,
+    anchorPrefix,
 }: {
     marks: ExteriorMark[];
+    anchorPrefix?: string;
     onSelect?: (part: ExteriorPart) => void;
 }) {
     const panels = exteriorDrawing(marks);
@@ -21,7 +23,7 @@ export function ExteriorDiagram({
             <div className="rounded-xl border bg-slate-50 px-1 py-3">
                 <svg
                     viewBox={exteriorViewBox}
-                    role={onSelect ? 'group' : 'img'}
+                    role={onSelect || anchorPrefix ? 'group' : 'img'}
                     aria-label="Exterior condition, front facing up"
                     className="mx-auto block w-full max-w-[480px] select-none font-sans"
                     strokeLinejoin="round"
@@ -44,37 +46,50 @@ export function ExteriorDiagram({
                             {text}
                         </text>
                     ))}
-                    {panels.map((panel) => (
-                        <path
-                            key={panel.id}
-                            d={panel.path}
-                            transform={panel.transform || undefined}
-                            fill={panel.fill}
-                            data-panel={panel.id}
-                            role={onSelect ? 'button' : undefined}
-                            aria-label={`${panel.label}, ${panel.condition}`}
-                            tabIndex={onSelect ? 0 : undefined}
-                            className={
-                                onSelect
-                                    ? 'cursor-pointer touch-manipulation hover:stroke-blue-700 hover:stroke-[3] focus-visible:stroke-blue-700 focus-visible:stroke-[4] focus-visible:outline-none'
-                                    : undefined
-                            }
-                            onClick={onSelect && (() => onSelect(panel.id))}
-                            onKeyDown={
-                                onSelect &&
-                                ((event) => {
-                                    if (event.key === 'Enter' || event.key === ' ') {
-                                        event.preventDefault();
-                                        onSelect(panel.id);
-                                    }
-                                })
-                            }
-                        >
-                            <title>
-                                {panel.label} · {panel.condition}
-                            </title>
-                        </path>
-                    ))}
+                    {panels.map((panel) => {
+                        const path = (
+                            <path
+                                key={panel.id}
+                                d={panel.path}
+                                transform={panel.transform || undefined}
+                                fill={panel.fill}
+                                data-panel={panel.id}
+                                role={onSelect ? 'button' : undefined}
+                                aria-label={`${panel.label}, ${panel.condition}`}
+                                tabIndex={onSelect ? 0 : undefined}
+                                className={
+                                    onSelect
+                                        ? 'cursor-pointer touch-manipulation hover:stroke-blue-700 hover:stroke-[3] focus-visible:stroke-blue-700 focus-visible:stroke-[4] focus-visible:outline-none'
+                                        : undefined
+                                }
+                                onClick={onSelect && (() => onSelect(panel.id))}
+                                onKeyDown={
+                                    onSelect &&
+                                    ((event) => {
+                                        if (event.key === 'Enter' || event.key === ' ') {
+                                            event.preventDefault();
+                                            onSelect(panel.id);
+                                        }
+                                    })
+                                }
+                            >
+                                <title>
+                                    {panel.label} · {panel.condition}
+                                </title>
+                            </path>
+                        );
+                        if (!anchorPrefix || !panel.number) return path;
+                        return (
+                            <a
+                                key={panel.id}
+                                href={`#${anchorPrefix}panel-${panel.id}`}
+                                className="cursor-pointer hover:stroke-blue-700 hover:stroke-[3] focus-visible:stroke-blue-700 focus-visible:stroke-[4]"
+                                aria-label={`Panel ${panel.number}, ${panel.label}, ${panel.condition}. View details`}
+                            >
+                                {path}
+                            </a>
+                        );
+                    })}
                     <g pointerEvents="none" aria-hidden="true">
                         {exteriorDetails.map(({ transform, ...shape }, index) => (
                             <path key={index} {...shape} transform={transform || undefined} />

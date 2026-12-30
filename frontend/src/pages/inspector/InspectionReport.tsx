@@ -5,7 +5,7 @@ import { ReportDocument } from '@/components/reports/ReportDocument';
 import { ReportStatus } from '@/features/inspection/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { FormProvider, useFieldArray, useForm } from 'react-hook-form';
+import { FormProvider, useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { isAxiosError } from 'axios';
 import { toast } from 'sonner';
@@ -38,6 +38,31 @@ import {
 const AUTOSAVE_IDLE_MS = 15_000;
 
 export type InspectionFormValues = ReportFormValues;
+function ReportJumpBar() {
+    const sections = useWatch<ReportFormValues, 'content.sections'>({ name: 'content.sections' });
+    return (
+        <nav
+            aria-label="Jump to report section"
+            className="flex min-w-0 gap-2 overflow-x-auto pb-1"
+        >
+            <Button asChild variant="secondary" className="min-h-11 shrink-0">
+                <a href="#exterior-condition">Exterior map</a>
+            </Button>
+            <Button asChild variant="outline" className="min-h-11 shrink-0">
+                <a href="#photo-evidence">Photos</a>
+            </Button>
+            {sections.map((section, index) => (
+                <Button asChild key={section.id} variant="outline" className="min-h-11 shrink-0">
+                    <a href={`#edit-section-${index}`}>
+                        <span className="max-w-48 truncate">
+                            {section.title || `Section ${index + 1}`}
+                        </span>
+                    </a>
+                </Button>
+            ))}
+        </nav>
+    );
+}
 export default function InspectionReportPage() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
@@ -326,6 +351,7 @@ export default function InspectionReportPage() {
                 </CardFooter>
             </Card>
             <FormProvider {...form}>
+                <ReportJumpBar />
                 <form
                     onCompositionStart={() => setComposing(true)}
                     onCompositionEnd={() => setComposing(false)}
