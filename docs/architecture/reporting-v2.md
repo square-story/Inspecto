@@ -1,5 +1,7 @@
 # Reporting V2 · Visual vehicle inspections
 
+The second diagram is documented in [Tyres & Wheels](reporting-v2-tyres.md).
+
 ## Scope and decisions
 
 Reporting V2 is the product roadmap for visual inspections. The first deliverable is **Exterior condition**, from a panel tap through a stored draft to the customer document and A4 PDF. The [existing reporting contract](reporting-foundation.md) already uses format 2. Keep that contract and add an optional, independently versioned diagram. The [current release guide](reporting-release.md) still governs publication, payment and correction recovery.
