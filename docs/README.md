@@ -2,6 +2,8 @@
 
 ## Reporting system
 
+[Reporting V2 architecture and exterior condition workflow](architecture/reporting-v2.md) covers the first visual inspection feature, its data contract, verification and later phases.
+
 Start with the [reporting release architecture and rollout guide](architecture/reporting-release.md) for release scope, data flow, deployment checks, failure recovery and rollback.
 
 See [Reporting system architecture](architecture/reporting-foundation.md) for the data model, API, lifecycle, compatibility rules, implementation checkpoints, and verification commands.
