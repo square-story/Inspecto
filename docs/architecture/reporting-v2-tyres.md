@@ -71,3 +71,7 @@ Deploy the updated API before the editor. The previous strict validator cannot a
 ### Step 1 · Data and compatibility
 
 The API validates tyre marks in `report-tyres.ts`. The browser mirrors those rules in `report-form.ts`. Run `backend/scripts/sync-diagrams.sh` from the repository root after editing the backend templates. The two apps build separately, so parity tests compare the checked-in copies. The exterior, tyre and transaction suites passed 41 checks, including a MongoDB round trip and correction archive.
+
+### Step 2 · Server PDF
+
+[The scene builder](../../backend/src/domain/reporting/diagram-template.ts) assigns badge numbers and formats units once for both readers. [The print adapter](../../backend/src/domain/reporting/diagram-html.ts) renders each populated scene with its own legend and evidence list. All seven delivery tests passed, including generation of an A4 PDF with tyre marks and a missing photo.

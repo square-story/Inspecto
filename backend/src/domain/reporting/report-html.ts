@@ -1,4 +1,5 @@
-import { renderExterior } from './exterior-html';
+import { renderDiagram } from './diagram-html';
+import { reportDiagrams } from './diagram-template';
 import type { IInspectionDocument } from '../../models/inspection.model';
 import { readReportContent } from './report-read';
 
@@ -50,7 +51,10 @@ export function renderReportHtml(
     const limitations = findings.filter((finding) => finding.outcome !== 'assessed');
     const markers = findings.filter((item) => item.damageLocation);
     const linked = new Set(findings.flatMap((finding) => finding.photoIds));
-    content.exterior?.marks.forEach((mark) => mark.photoIds.forEach((id) => linked.add(id)));
+    const diagrams = reportDiagrams(content);
+    for (const { rows } of diagrams) {
+        for (const { mark } of rows) mark.photoIds.forEach((id) => linked.add(id));
+    }
     const photo = (id: string): string => {
         const metadata = content.photos.find((item) => item.id === id);
         const dataUrl = images.find((item) => item.id === id)?.dataUrl;
@@ -77,7 +81,7 @@ export function renderReportHtml(
     ${paragraph('Overall recommendations', report.recommendations)}${paragraph('General notes and limitations', report.additionalNotes)}
     ${limitations.length ? `<h2>Inspection limitations</h2><ul>${limitations.map((item) => `<li>${escapeHtml(item.section)} / ${escapeHtml(item.title)}: ${label(item.outcome)}${item.reason ? ` — ${escapeHtml(item.reason)}` : ''}</li>`).join('')}</ul>` : ''}
     ${actions.length ? `<h2>Recommended actions</h2><table><thead><tr><th>Priority</th><th>Finding</th><th>Action</th><th>Evidence</th></tr></thead><tbody>${actions.map((item) => `<tr><td>${label(item.severity || 'Action recorded')}</td><td>${escapeHtml(item.section)} / ${escapeHtml(item.title)}</td><td>${escapeHtml(item.recommendedAction || 'See observation')}</td><td>${item.photoIds.map((id) => `Photo ${content.photos.findIndex((photo) => photo.id === id) + 1}`).join(', ') || 'None linked'}</td></tr>`).join('')}</tbody></table>` : '<p>No item-specific actions recorded.</p>'}
-    ${renderExterior(content, photo, escapeHtml)}
+    ${diagrams.map(scene=>renderDiagram(scene, photo, escapeHtml)).join('')}
     ${markers.length ? `<h2>Damage locations</h2><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 160" width="180" height="288" aria-label="Vehicle damage map"><text x="50" y="10" text-anchor="middle" font-size="7">FRONT</text><g fill="none" stroke="#17212f" stroke-width="1.5"><rect x="24" y="18" width="52" height="126" rx="15"/><path d="M29 48 Q50 35 71 48 L68 70 L32 70 Z M32 102 L68 102 L71 119 Q50 130 29 119 Z"/></g>${markers.map((item, index) => `<circle cx="${Number(item.damageLocation!.x)}" cy="${Number(item.damageLocation!.y) * 1.6}" r="5" fill="#17212f"/><text x="${Number(item.damageLocation!.x)}" y="${Number(item.damageLocation!.y) * 1.6 + 2}" text-anchor="middle" font-size="6" fill="white">${index + 1}</text>`).join('')}</svg><ol>${markers.map((item) => `<li>${escapeHtml(item.section)} / ${escapeHtml(item.title)}</li>`).join('')}</ol><p>Top view schematic; locations are approximate.</p>` : ''}
     <nav>Sections: ${content.sections.map((section, index) => `<a href="#section-${index}">${escapeHtml(section.title)}</a>`).join(' · ')}</nav>
     ${content.sections

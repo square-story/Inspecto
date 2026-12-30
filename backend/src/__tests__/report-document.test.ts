@@ -100,6 +100,40 @@ describe('report delivery', () => {
             1,
         );
     }, 30000);
+    it('prints the tyre diagram, readings and linked photos in position order', async () => {
+        const inspection = fixture();
+        const content = inspection.report!.content!;
+        content.sections[0].findings[0].photoIds = [];
+        expect(renderReportHtml(inspection, [])).not.toContain('Tyres &amp; Wheels');
+        content.tyres = {
+            template: 'tyres-v1',
+            marks: [
+                { part: 'rims', condition: 'repair_needed', issues: ['Rim bent'], photoIds: [] },
+                {
+                    part: 'front-left',
+                    condition: 'attention',
+                    issues: ['Uneven wear'],
+                    treadDepthMm: 3.2,
+                    pressurePsi: 0,
+                    note: '<strong>Inside</strong>',
+                    photoIds: ['photo'],
+                },
+            ],
+        };
+        const html = renderReportHtml(inspection, []);
+        expect(html).toContain('Tyres &amp; Wheels · 2 of 6 positions recorded');
+        expect(html).toContain('1. Front-left tyre · Attention');
+        expect(html).toContain('2. Wheel rims · Repair needed');
+        expect(html).toContain('Tread depth 3.2 mm · Pressure 0 PSI');
+        expect(html).toContain('&lt;strong&gt;Inside&lt;/strong&gt;');
+        expect(html).toContain('Photo 1 · Pad evidence');
+        expect(html).not.toContain('General photo evidence');
+        expect(html.match(/<circle /g)).toHaveLength(2);
+        jest.mocked(loadReportPhoto).mockRejectedValue(new Error('Missing'));
+        const buffer = await generateInspectionPDF(inspection);
+        expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
+        expect(buffer.length).toBeGreaterThan(5000);
+    }, 30000);
     it('keeps legacy ratings and gallery photos renderable', () => {
         const inspection = fixture();
         inspection.set('report', {
