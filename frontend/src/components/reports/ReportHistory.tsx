@@ -109,6 +109,7 @@ export function ReportHistory({
                     <section aria-label={`Archived revision ${selected.version}`}>
                         <p>You are viewing archived revision {selected.version}.</p>
                         <ReportDocument
+                            inspectionId={inspectionId}
                             report={selected.report}
                             idPrefix={`archive-${selected.version}-`}
                         />

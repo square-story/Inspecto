@@ -1,3 +1,4 @@
+import { ReportVideo } from './ReportVideo';
 import { VehicleDiagram } from './VehicleDiagram';
 import { reportDiagrams } from '@/features/inspection/diagram-template';
 import { ReportDamageMap } from './ReportDamageMap';
@@ -9,9 +10,11 @@ import { ReportPhotoImage } from './ReportPhoto';
 
 const label = (value: string) => value.replace(/_/g, ' ');
 export function ReportDocument({
+    inspectionId,
     report,
     idPrefix = `report-${report.version}-`,
 }: {
+    inspectionId: string;
     report: IInspectionReport;
     idPrefix?: string;
 }) {
@@ -155,6 +158,18 @@ export function ReportDocument({
                                 </li>
                             ))}
                         </ol>
+                    </CardContent>
+                </Card>
+            )}
+            {!!content.videos?.length && (
+                <Card id={`${idPrefix}videos`} className="scroll-mt-4">
+                    <CardHeader>
+                        <CardTitle>Video evidence</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-4 sm:grid-cols-2">
+                        {content.videos.map((clip) => (
+                            <ReportVideo key={clip.id} inspectionId={inspectionId} clip={clip} />
+                        ))}
                     </CardContent>
                 </Card>
             )}

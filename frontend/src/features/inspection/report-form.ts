@@ -77,6 +77,16 @@ export const reportFormSchema = z.object({
     content: z.object({
         engine: engineSchema.optional(),
         cabin: cabinSchema.optional(),
+        videos: z
+            .array(
+                z.object({ id: z.string().uuid(), caption: z.string().trim().max(240) }).strict(),
+            )
+            .max(5)
+            .refine(
+                (clips) => new Set(clips.map((clip) => clip.id)).size === clips.length,
+                'Duplicate video',
+            )
+            .optional(),
         progress: z
             .object({
                 current: z.string().min(1).max(110),

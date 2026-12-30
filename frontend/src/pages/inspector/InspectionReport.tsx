@@ -1,3 +1,4 @@
+import { ReportVideoEditor } from '@/components/inspector/ReportVideoEditor';
 import { reportSteps } from '@/features/inspection/report-steps';
 import { ReportStepBar } from '@/components/inspector/ReportStepBar';
 import { diagramTemplates } from '@/features/inspection/diagram-template';
@@ -58,6 +59,9 @@ function ReportJumpBar() {
             <Button asChild variant="outline" className="min-h-11 shrink-0">
                 <a href="#photo-evidence">Photos</a>
             </Button>
+            <Button asChild variant="outline" className="min-h-11 shrink-0">
+                <a href="#video-evidence">Videos</a>
+            </Button>
         </nav>
     );
 }
@@ -74,7 +78,8 @@ export default function InspectionReportPage() {
     const editSequence = useRef(0);
     const [uploadsPending, setPendingUploads] = useState(false);
     const [diagramOpen, setDiagramOpen] = useState(false);
-    const pendingWork = uploadsPending || diagramOpen;
+    const [videoPending, setVideoPending] = useState(false);
+    const pendingWork = uploadsPending || diagramOpen || videoPending;
     const [saveState, setSaveState] = useState('Not saved');
     const top = useRef<HTMLDivElement>(null);
     const [conflict, setConflict] = useState(false);
@@ -102,6 +107,7 @@ export default function InspectionReportPage() {
         setLoadError('');
         setNewerEdits(false);
         setPendingUploads(false);
+        setVideoPending(false);
         setDiagramOpen(false);
         setSaveState('Not saved');
         setConflict(false);
@@ -288,7 +294,7 @@ export default function InspectionReportPage() {
                 <Button variant="ghost" onClick={() => navigate('/inspector/dashboard/inspection')}>
                     Back to inspections
                 </Button>
-                <ReportDocument report={inspection.report} />
+                <ReportDocument inspectionId={inspection._id} report={inspection.report} />
                 <ReportCorrection
                     inspectionId={inspection._id}
                     version={inspection.report.version}
@@ -540,6 +546,12 @@ export default function InspectionReportPage() {
                                     suggestedPhotos={inspection.reportChecklist?.suggestedPhotos}
                                     onPendingChange={setPendingUploads}
                                 />
+                                <ReportVideoEditor
+                                    key={inspection._id}
+                                    inspectionId={inspection._id}
+                                    busy={pendingWork || saving}
+                                    onBusy={setVideoPending}
+                                />
                             </fieldset>
                             {active.issues.length > 0 && (
                                 <div
@@ -614,6 +626,7 @@ export default function InspectionReportPage() {
                             </CardHeader>
                             <CardContent>
                                 <ReportDocument
+                                    inspectionId={inspection._id}
                                     report={{
                                         ...form.getValues(),
                                         status: ReportStatus.DRAFT,

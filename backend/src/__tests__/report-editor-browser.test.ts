@@ -61,7 +61,13 @@ browserTests('built report editor with stubbed API', () => {
         await browser?.close();
         if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
     });
-    async function openEditor(hold: { upload?: Promise<void>; draft?: Promise<void> } = {}) {
+    async function openEditor(
+        hold: {
+            upload?: Promise<void>;
+            draft?: Promise<void>;
+            video?: { url: string; pending: Promise<void> };
+        } = {},
+    ) {
         const page = await browser.newPage();
         const errors: string[] = [];
         page.on('pageerror', (error) => errors.push(String(error)));
@@ -150,6 +156,11 @@ browserTests('built report editor with stubbed API', () => {
                     uploads++;
                     await hold.upload;
                     data = { public_id: 'test/upload-' + uploads };
+                } else if (url.includes('/report-videos') && hold.video) {
+                    if (request.method() === 'POST') {
+                        await hold.video.pending;
+                        data = { id: '621dda3e-30cd-4cd8-b185-01b3b3bea511' };
+                    } else data = { url: hold.video.url };
                 } else if (url.includes('/inspections/')) data = { inspection };
                 else if (url.includes('/signed-url'))
                     data = {
@@ -716,6 +727,91 @@ browserTests('built report editor with stubbed API', () => {
         expect(await page.$eval('[id$="-area-driver-seat"]', (node) => node.textContent)).toContain(
             'Outer edge',
         );
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 30000);
+
+    it('keeps both photo actions during video capture, saves metadata and plays a real clip on review', async () => {
+        let release!: () => void;
+        const video = {
+            url: '',
+            pending: new Promise<void>((resolve) => {
+                release = resolve;
+            }),
+        };
+        const { page, writes, errors } = await openEditor({ video });
+        page.setDefaultTimeout(7000);
+        await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        await page.waitForSelector('#video-evidence input[capture="environment"]');
+        // Produce a small silent test clip locally. Only transport and storage are simulated.
+        video.url = await page.evaluate(() => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 120;
+            canvas.height = 80;
+            const stream = canvas.captureStream(12);
+            const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+            const blob = new Promise<Blob>((resolve) => {
+                recorder.ondataavailable = (e) => resolve(e.data);
+            });
+            recorder.start();
+            ['red', 'blue', 'green'].forEach((color, index) =>
+                setTimeout(() => {
+                    const ctx = canvas.getContext('2d')!;
+                    ctx.fillStyle = color;
+                    ctx.fillRect(0, 0, 120, 80);
+                }, 120 * index),
+            );
+            setTimeout(() => recorder.stop(), 400);
+            return blob.then((clip) => {
+                stream.getTracks().forEach((track) => track.stop());
+                const input = document.querySelector<HTMLInputElement>(
+                    '#video-evidence input[type="file"]:not([capture])',
+                )!;
+                const transfer = new DataTransfer();
+                transfer.items.add(new File([clip], 'start.webm', { type: 'video/webm' }));
+                input.files = transfer.files;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                return new Promise<string>((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(String(reader.result));
+                    reader.readAsDataURL(clip);
+                });
+            });
+        });
+        expect(await page.$('#report-camera')).toBeTruthy();
+        expect(await page.$('#report-attach')).toBeTruthy();
+        expect(
+            await page.$$eval('button', (buttons) =>
+                buttons.some((b) => b.disabled && b.textContent === 'Next'),
+            ),
+        ).toBe(true);
+        release();
+        await page.locator('#video-evidence input[maxlength="240"]').fill('Cold start');
+        await next(page, '#engine-bay');
+        expect(writes[0].reportData.content).toMatchObject({
+            videos: [{ id: '621dda3e-30cd-4cd8-b185-01b3b3bea511', caption: 'Cold start' }],
+        });
+        await page.reload();
+        await page.waitForSelector('#engine-bay');
+        await reviewDiagrams(page);
+        await click(page, 'Open video');
+        await page.waitForFunction(() => document.querySelector('video')?.videoWidth === 120);
+        await page.$eval('video', (player) => player.play());
+        await page.waitForFunction(() => Number(document.querySelector('video')?.currentTime) > 0);
+        expect(await page.$eval('video', (player) => player.getAttribute('aria-label'))).toBe(
+            'Cold start',
+        );
+        await click(page, 'Continue editing');
+        await click(page, 'Remove video');
+        await click(page, 'Remove photo');
+        await page.waitForFunction(() =>
+            document.body.textContent?.includes('Attach at least one evidence photo'),
+        );
+        expect(
+            await page.$$eval('button', (buttons) =>
+                buttons.some((b) => b.disabled && b.textContent === 'Review report'),
+            ),
+        ).toBe(true);
         expect(errors).toEqual([]);
         await page.close();
     }, 30000);

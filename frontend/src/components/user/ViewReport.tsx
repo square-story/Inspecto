@@ -80,7 +80,10 @@ export default function UserReportPage() {
                             >
                                 {downloading ? 'Opening PDF…' : 'Open PDF report'}
                             </Button>
-                            <ReportDocument report={inspection.report} />
+                            <ReportDocument
+                                inspectionId={inspection._id}
+                                report={inspection.report}
+                            />
                             <ReportHistory
                                 inspectionId={inspection._id}
                                 version={inspection.report.version}
