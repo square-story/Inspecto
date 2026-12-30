@@ -10,6 +10,7 @@ See [Reporting system architecture](architecture/reporting-foundation.md) for th
 
 Implementation notes:
 
+- [Reporting V2 · Cabin, guided inspections and video](architecture/reporting-v2-cabin.md)
 - [Reporting V2 · Engine bay](architecture/reporting-v2-engine.md)
 - [Reporting V2 · Tyres & Wheels](architecture/reporting-v2-tyres.md)
 - [Inspector editor and evidence uploads](architecture/reporting-editor.md)
