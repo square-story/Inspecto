@@ -116,7 +116,7 @@ The canonical definition is [exterior-template.ts](../../backend/src/domain/repo
 
 ### Step 2 · Display and print
 
-The template supplies ordered paths, fixed trim details, colours and marker centres. [ExteriorDiagram](../../frontend/src/components/reports/ExteriorDiagram.tsx) renders native SVG elements for the interactive and read-only views. The [print adapter](../../backend/src/domain/reporting/diagram-html.ts) uses those same values without a client runtime. The renderer embeds linked images through the existing photo helper, including its unavailable-image placeholder. The print test covers reversed input order, escaped notes and a multi-page PDF.
+The template supplies ordered paths, fixed trim details, colours and marker centres. [VehicleDiagram](../../frontend/src/components/reports/VehicleDiagram.tsx) renders native SVG elements for the interactive and read-only views. The [print adapter](../../backend/src/domain/reporting/diagram-html.ts) uses those same values without a client runtime. The renderer embeds linked images through the existing photo helper, including its unavailable-image placeholder. The print test covers reversed input order, escaped notes and a multi-page PDF.
 
 ### Step 3 · Editing and evidence
 

@@ -1,5 +1,5 @@
-import { ExteriorDiagram } from './ExteriorDiagram';
-import { exteriorRows } from '@/features/inspection/exterior-template';
+import { VehicleDiagram } from './VehicleDiagram';
+import { reportDiagrams } from '@/features/inspection/diagram-template';
 import { ReportDamageMap } from './ReportDamageMap';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -28,8 +28,10 @@ export function ReportDocument({
         );
     const limitations = findings.filter((finding) => finding.outcome !== 'assessed');
     const linked = new Set(findings.flatMap((finding) => finding.photoIds));
-    const marks = content.exterior?.marks ?? [];
-    marks.forEach((mark) => mark.photoIds.forEach((id) => linked.add(id)));
+    const diagrams = reportDiagrams(content);
+    for (const { rows } of diagrams) {
+        for (const { mark } of rows) mark.photoIds.forEach((id) => linked.add(id));
+    }
     const photo = (id: string) => {
         const item = content.photos.find((photo) => photo.id === id);
         return item ? (
@@ -156,30 +158,33 @@ export function ReportDocument({
                     </CardContent>
                 </Card>
             )}
-            {marks.length > 0 && (
-                <Card>
+            {diagrams.map((scene) => (
+                <Card key={scene.template.kind}>
                     <CardHeader>
-                        <CardTitle>Exterior condition</CardTitle>
+                        <CardTitle>{scene.template.title}</CardTitle>
                     </CardHeader>
                     <CardContent className="grid min-w-0 gap-6 lg:grid-cols-2">
                         <div className="space-y-2">
                             <p className="text-sm text-muted-foreground">
-                                Select a numbered panel for its notes and evidence.
+                                Select a numbered {scene.template.noun} for its notes and evidence.
                             </p>
-                            <ExteriorDiagram marks={marks} anchorPrefix={idPrefix} />
+                            <VehicleDiagram scene={scene} anchorPrefix={idPrefix} />
                         </div>
                         <ol className="min-w-0 space-y-4">
-                            {exteriorRows(marks).map(({ part, mark, style }, index) => (
+                            {scene.rows.map(({ part, mark, readings }) => (
                                 <li
                                     key={part.id}
-                                    id={`${idPrefix}panel-${part.id}`}
+                                    id={`${idPrefix}${scene.template.noun}-${part.id}`}
                                     tabIndex={-1}
                                     className="scroll-mt-6 space-y-2 border-b pb-4 target:bg-muted"
                                 >
                                     <h3 className="font-semibold">
-                                        {index + 1}. {part.label}
+                                        {part.number}. {part.label}
                                     </h3>
-                                    <p>{[style.label, ...mark.issues].join(' · ')}</p>
+                                    <p>{[part.condition, ...mark.issues].join(' · ')}</p>
+                                    {readings && (
+                                        <p className="font-medium tabular-nums">{readings}</p>
+                                    )}
                                     {mark.note && (
                                         <p className="whitespace-pre-wrap break-words">
                                             {mark.note}
@@ -191,7 +196,7 @@ export function ReportDocument({
                         </ol>
                     </CardContent>
                 </Card>
-            )}
+            ))}
             {findings.some((finding) => finding.damageLocation) && (
                 <Card>
                     <CardHeader>

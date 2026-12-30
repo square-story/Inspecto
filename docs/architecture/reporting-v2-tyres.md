@@ -75,3 +75,7 @@ The API validates tyre marks in `report-tyres.ts`. The browser mirrors those rul
 ### Step 2 · Server PDF
 
 [The scene builder](../../backend/src/domain/reporting/diagram-template.ts) assigns badge numbers and formats units once for both readers. [The print adapter](../../backend/src/domain/reporting/diagram-html.ts) renders each populated scene with its own legend and evidence list. All seven delivery tests passed, including generation of an A4 PDF with tyre marks and a missing photo.
+
+### Step 3 · Review and customer views
+
+[VehicleDiagram](../../frontend/src/components/reports/VehicleDiagram.tsx) uses the same scene for touch targets and read-only links. [ReportDocument](../../frontend/src/components/reports/ReportDocument.tsx) gives each revision its own link prefix. Exterior panels and tyre positions have separate anchor names so their independent badge sequences cannot collide.

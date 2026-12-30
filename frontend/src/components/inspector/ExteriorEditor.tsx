@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { Camera, Paperclip, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
-import { ExteriorDiagram } from '@/components/reports/ExteriorDiagram';
+import { diagramScene, exteriorTemplate } from '@/features/inspection/diagram-template';
+import { VehicleDiagram } from '@/components/reports/VehicleDiagram';
 import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -246,7 +247,17 @@ export function ExteriorEditor({
             </CardHeader>
             <CardContent className="grid min-w-0 gap-5 p-4 pt-0 sm:p-6 sm:pt-0 lg:grid-cols-2">
                 <div className="min-w-0 space-y-4">
-                    <ExteriorDiagram marks={marks} onSelect={locked ? undefined : open} />
+                    <VehicleDiagram
+                        scene={diagramScene(exteriorTemplate, marks)}
+                        onSelect={
+                            locked
+                                ? undefined
+                                : (part) => {
+                                      const panel = exteriorParts.find((item) => item.id === part);
+                                      if (panel) open(panel.id);
+                                  }
+                        }
+                    />
                     <select
                         value=""
                         disabled={locked}

@@ -1,47 +1,39 @@
-import {
-    exteriorDetails,
-    exteriorDrawing,
-    exteriorPalette,
-    exteriorViewBox,
-    viewLabels,
-    type ExteriorMark,
-    type ExteriorPart,
-} from '@/features/inspection/exterior-template';
+import type { DiagramScene, DiagramMark } from '@/features/inspection/diagram-template';
 
-export function ExteriorDiagram({
-    marks,
+export function VehicleDiagram({
+    scene,
     onSelect,
     anchorPrefix,
 }: {
-    marks: ExteriorMark[];
+    scene: DiagramScene;
     anchorPrefix?: string;
-    onSelect?: (part: ExteriorPart) => void;
+    onSelect?: (part: DiagramMark['part']) => void;
 }) {
-    const panels = exteriorDrawing(marks);
+    const { template, parts: panels, palette } = scene;
     return (
         <div className="min-w-0 space-y-3">
             <div className="rounded-xl border bg-slate-50 px-1 py-3">
                 <svg
-                    viewBox={exteriorViewBox}
+                    viewBox={template.viewBox}
                     role={onSelect || anchorPrefix ? 'group' : 'img'}
-                    aria-label="Exterior condition, front facing up"
+                    aria-label={`${template.title}, front facing up`}
                     className="mx-auto block w-full max-w-[480px] select-none font-sans"
                     strokeLinejoin="round"
                     strokeLinecap="round"
                     stroke="#33475e"
                     strokeWidth="1.6"
                 >
-                    {viewLabels.map(({ x, text }) => (
+                    {template.labels.map(({ x, y, text }) => (
                         <text
-                            key={x}
+                            key={text}
                             x={x}
-                            y="20"
+                            y={y}
                             textAnchor="middle"
                             stroke="none"
                             fill="#475569"
                             fontWeight="700"
                             fontSize="15"
-                            letterSpacing="2"
+                            letterSpacing={template.kind === 'exterior' ? 2 : 0}
                         >
                             {text}
                         </text>
@@ -53,7 +45,8 @@ export function ExteriorDiagram({
                                 d={panel.path}
                                 transform={panel.transform || undefined}
                                 fill={panel.fill}
-                                data-panel={panel.id}
+                                data-panel={template.kind === 'exterior' ? panel.id : undefined}
+                                data-tyre={template.kind === 'tyres' ? panel.id : undefined}
                                 role={onSelect ? 'button' : undefined}
                                 aria-label={`${panel.label}, ${panel.condition}`}
                                 tabIndex={onSelect ? 0 : undefined}
@@ -82,16 +75,16 @@ export function ExteriorDiagram({
                         return (
                             <a
                                 key={panel.id}
-                                href={`#${anchorPrefix}panel-${panel.id}`}
+                                href={`#${anchorPrefix}${template.noun}-${panel.id}`}
                                 className="cursor-pointer hover:stroke-blue-700 hover:stroke-[3] focus-visible:stroke-blue-700 focus-visible:stroke-[4]"
-                                aria-label={`Panel ${panel.number}, ${panel.label}, ${panel.condition}. View details`}
+                                aria-label={`${template.noun} ${panel.number}, ${panel.label}, ${panel.condition}. View details`}
                             >
                                 {path}
                             </a>
                         );
                     })}
                     <g pointerEvents="none" aria-hidden="true">
-                        {exteriorDetails.map(({ transform, ...shape }, index) => (
+                        {template.details.map(({ transform, ...shape }, index) => (
                             <path key={index} {...shape} transform={transform || undefined} />
                         ))}
                         {panels
@@ -114,8 +107,11 @@ export function ExteriorDiagram({
                     </g>
                 </svg>
             </div>
-            <ul aria-label="Panel colours" className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
-                {Object.values(exteriorPalette).map(({ label, fill }) => (
+            <ul
+                aria-label={`${template.title} colours`}
+                className="flex flex-wrap gap-x-4 gap-y-2 text-xs"
+            >
+                {Object.values(palette).map(({ label, fill }) => (
                     <li className="flex items-center gap-1.5" key={label}>
                         <span
                             className="size-3.5 rounded border border-black/20"
