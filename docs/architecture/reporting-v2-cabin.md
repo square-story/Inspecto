@@ -65,3 +65,27 @@ The player requests `GET /inspections/:inspectionId/report-videos/:clipId` on de
 The existing dashboard report URL retains its user role guard and opens a dedicated vehicle report without the account settings sidebar. [ReportOverview](../../frontend/src/components/reports/ReportOverview.tsx) shows the inspector outcome, revision, checklist coverage and links to priority actions, inspection limits, video clips and a sequential photo gallery. Each checklist bar has one segment per finding. A condition determines its colour. The text gives assessed, fair and poor counts, and the full list includes each rating in words. Uninspected and inapplicable items have separate counts. Diagram marks are excluded from checklist totals.
 
 The 390 × 844 customer test exercised nine sections with 43 assessed checks, one documented limitation and one inapplicable item. It checked horizontal fit, switching photos, urgent actions, cabin checklist navigation and a link to the archived driver seat observation.
+
+## 7. Inspector walkthrough and recovery
+
+1. Open the booking. Check the vehicle and enter mileage and fuel level. **View missing fields** beside the navigation buttons lists what blocks the current step. Select an entry to focus the field.
+2. Use **Next** and choose **Interior & cabin** on the diagrams step. Tap the driver seat, select **Attention** and **Torn**, describe the location and save the area. Check the numbered entry. Use **Take photo** or **Attach photos** on that entry to associate evidence directly with the mark.
+3. Complete each purchased section. Record the seat assessment in the cabin checklist separately. For an urgent issue, enter both the observation and the recommended action. The missing field list updates as each field is filled.
+4. Use **Previous** to correct an earlier step. Completed steps remain selectable. Clearing a required value blocks forward navigation until the value is restored. Wait for the save acknowledgement before switching devices. Reopening the same booking resumes the last server-saved step.
+5. Use **Restore local draft** only in the same browser tab and only against the same server version. Recovery uses session storage and accepts valid draft data. An incomplete measurement or urgent field can prevent local recovery as well as server saving. Keep the editor open until the field is complete and the save succeeds.
+6. On Outcome, check the overall assessment, notes, still photos and any video captions. **Review report** saves the outcome and opens a preview. Returning after a reload requires opening review again. Only the final confirmation publishes the report.
+
+## 8. Verification and release checks
+
+At `f3324f0`, a clean export passed the frontend TypeScript and Vite builds, backend type checking, and all 118 tests across 13 suites, including 12 browser cases. ESLint passed for changed source files. Regenerating shared templates produced no diff. Vite warned about the bundle size and outdated browser data.
+
+Build the frontend before running the [browser suite](../../backend/src/__tests__/report-editor-browser.test.ts). The suite serves the built client on loopback and skips when the build is absent. It exercises real Chromium controls with a simulated API, camera and media service. The [database suite](../../backend/src/__tests__/report-transactions.test.ts) separately exercises persisted revisions and publication.
+
+A fictional layout fixture rendered ten A4 pages with all four diagrams, ten cabin marks and 45 checks. PDFKit read back the registration, first and last cabin entries, driver seat note, video caption and road test. The cabin page was inspected visually. This fixture bypasses submission and contains no uploaded media.
+
+Before field release, use a staging booking and a physical Android phone. Check both Chrome and the WhatsApp in-app browser.
+
+- Allow and deny camera access. Capture, retake, annotate and attach a gallery image to the seat. Confirm each photo remains linked after reload.
+- Begin a clip upload and interrupt connectivity. Check the retry message and confirm navigation unlocks. Retry with an allowed clip through the deployed proxy. Verify authenticated MP4 playback on the customer account.
+- Reopen the saved inspection on another device. Confirm the completed steps and previous edits. Check that a stale save from the first device cannot overwrite the newer version.
+- Publish and then correct a report. Verify the owner can open both versions and the correct associated media. Confirm that an unrelated account cannot request playback. Check the PDF on the phone for clear labels and numbered notes.
