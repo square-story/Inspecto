@@ -1,3 +1,4 @@
+import { engineParts, engineIssues } from '../domain/reporting/engine-template';
 import { tyreParts } from '../domain/reporting/tyres-template';
 import { tmpdir } from 'os';
 import { mkdtemp, rm } from 'fs/promises';
@@ -473,6 +474,152 @@ browserTests('built report editor with stubbed API', () => {
                 marks: [{ part: 'front-left', pressurePsi: 0, photoIds: [content.photos[1].id] }],
             },
             photos: [{ id: content.photos[1].id }, { id: content.photos[2].id }],
+        });
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 30000);
+
+    it('edits engine components at phone width, captures leak evidence and reopens a numbered report', async () => {
+        const { page, writes, errors } = await openEditor();
+        page.setDefaultTimeout(7000);
+        await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        const picker = '[aria-label="Choose an engine component"]';
+        const hoseRow = '[data-recorded-component="hoses"]';
+        const modal = '[role="dialog"]';
+        await page.waitForSelector(picker);
+        await page.tap('a[href="#engine-bay"]');
+        await page.waitForFunction(
+            () =>
+                window.location.hash === '#engine-bay' &&
+                document.getElementById('engine-bay')!.getBoundingClientRect().top < 40,
+        );
+        const targets = await page.$eval(
+            '#engine-bay svg',
+            (svg, parts) => {
+                const matrix = (svg as SVGSVGElement).getScreenCTM()!;
+                const targetAt = (x: number, y: number) => {
+                    const point = new DOMPoint(x, y).matrixTransform(matrix);
+                    return document
+                        .elementFromPoint(point.x, point.y)
+                        ?.getAttribute('data-component');
+                };
+                return parts.map(({ x, y, caption }) => [
+                    targetAt(x, y),
+                    targetAt(caption.x, caption.y - 5),
+                ]);
+            },
+            engineParts,
+        );
+        expect(targets).toEqual(engineParts.map(({ id }) => [id, id]));
+        expect(
+            await page.$$eval('#engine-bay [data-component]', (nodes) =>
+                nodes.every((node) => {
+                    const box = node.getBoundingClientRect();
+                    return (
+                        box.width >= 44 &&
+                        box.height >= 44 &&
+                        box.left >= 0 &&
+                        box.right <= innerWidth
+                    );
+                }),
+            ),
+        ).toBe(true);
+        await page.tap('[data-component="hoses"]');
+        await page.waitForSelector('[role="dialog"] textarea');
+        expect(await page.$eval(modal, (node) => node.textContent)).toContain('Hoses');
+        expect(await page.$('input[name="treadDepthMm"]')).toBeNull();
+        expect(
+            await page.$eval(
+                modal,
+                (node, issues) => issues.every((issue) => node.textContent?.includes(issue)),
+                engineIssues,
+            ),
+        ).toBe(true);
+        expect(
+            await page.$eval(modal, (node) =>
+                Array.from(node.querySelectorAll('button')).some(
+                    (b) => b.textContent === 'Save component' && b.disabled,
+                ),
+            ),
+        ).toBe(true);
+        await page.locator('input[value="repair_needed"]').click();
+        await click(page, 'Coolant leak');
+        await click(page, 'Cracked hose');
+        await page.type('[role="dialog"] textarea', 'Upper radiator joint');
+        await page.locator('[role="dialog"] input[type="checkbox"]').click();
+        await click(page, 'Save component');
+        await page.waitForSelector(hoseRow);
+        await page.locator('[aria-label="Take photo for Hoses"]').click();
+        await click(page, 'Capture photo');
+        await click(page, 'Use photo');
+        await page.waitForFunction(() =>
+            document
+                .querySelector('[data-recorded-component="hoses"]')
+                ?.textContent?.includes('Photo 2'),
+        );
+        await page.waitForSelector('[data-component="engine-block"][role="button"]');
+        await page.$eval('[data-component="engine-block"]', (node) => (node as SVGElement).focus());
+        await page.keyboard.press('Enter');
+        await page.locator('input[value="attention"]').click();
+        await click(page, 'Oil leak');
+        await click(page, 'Save component');
+        await page.waitForSelector('[data-recorded-component="engine-block"]');
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        const { content } = writes[0].reportData;
+        expect(content).toMatchObject({
+            engine: {
+                template: 'engine-v1',
+                marks: [
+                    {
+                        part: 'hoses',
+                        condition: 'repair_needed',
+                        issues: ['Coolant leak', 'Cracked hose'],
+                        note: 'Upper radiator joint',
+                        photoIds: ['photo', content.photos[1].id],
+                    },
+                    {
+                        part: 'engine-block',
+                        condition: 'attention',
+                        issues: ['Oil leak'],
+                        photoIds: [],
+                    },
+                ],
+            },
+        });
+        await page.reload();
+        await page.waitForSelector(hoseRow);
+        await click(page, 'Review report');
+        await page.waitForSelector('#report-1-component-hoses');
+        expect(await page.$eval('#report-1-component-hoses', (node) => node.textContent)).toContain(
+            '2. Hoses',
+        );
+        await page.tap('a[href="#report-1-component-hoses"] [data-component="hoses"]');
+        await page.waitForFunction(() =>
+            document.querySelector(':target')?.textContent?.includes('Upper radiator joint'),
+        );
+        await click(page, 'Continue editing');
+        await page.select(picker, 'hoses');
+        await page.locator('input[value="ok"]').click();
+        await click(page, 'Cancel');
+        expect(await page.$eval(hoseRow, (node) => node.textContent)).toContain('Repair needed');
+        await click(page, 'Remove photo');
+        await page.waitForFunction(
+            () => document.querySelectorAll('[data-recorded-component="hoses"] a').length === 1,
+        );
+        await page.select(picker, 'engine-block');
+        await click(page, 'Clear component');
+        await page.waitForSelector('[data-recorded-component="engine-block"]', { hidden: true });
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        expect(writes[1].reportData.content).toMatchObject({
+            sections: [{ findings: [{ photoIds: [] }] }],
+            engine: {
+                marks: [
+                    { part: 'hoses', condition: 'repair_needed', photoIds: [content.photos[1].id] },
+                ],
+            },
+            photos: [{ id: content.photos[1].id }],
         });
         expect(errors).toEqual([]);
         await page.close();
