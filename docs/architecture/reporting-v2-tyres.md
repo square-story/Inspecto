@@ -83,3 +83,17 @@ The API validates tyre marks in `report-tyres.ts`. The browser mirrors those rul
 ### Step 4 · Inspector workflow
 
 [DiagramEditor](../../frontend/src/components/inspector/DiagramEditor.tsx) keeps temporary sheet inputs outside the report until Save. Both a decimal comma and a decimal point are accepted. The form validates the new collection against the selected template before replacing it. [ReportEvidenceEditor](../../frontend/src/components/inspector/ReportEvidenceEditor.tsx) locates the current row by part ID when each upload completes. Deleting a photo removes references from both diagrams and the checklist. The existing exterior touch and camera regression passed after this change.
+
+### Step 5 · Verification and field checks
+
+A clean export of commit `78e034f` passed all 90 tests in 11 suites, including the isolated MongoDB replica set and Chromium workflows. Both application type checks and the production build passed. Lint on changed TypeScript files, documentation links and whitespace checks also passed. The build still reports the existing large bundle and outdated Browserslist data warnings.
+
+[The browser test](../../backend/src/__tests__/report-editor-browser.test.ts) runs against a built frontend. Build the frontend before running Jest so this suite is discovered. It checks all six SVG targets at 390 × 844, opens the tyre sheet by touch and the rims sheet by keyboard, rejects a negative depth, saves a decimal comma and zero pressure, captures a simulated photo and attaches a PNG. It reloads the draft, follows a review badge, removes a photo shared by the bonnet, a tyre and a checklist entry, cancels a pressure edit and clears the rims mark while retaining the uploaded image.
+
+A separate read-back with PDFKit confirmed that a combined sample report had three A4 pages. The extracted text included the test plate, bonnet, first tyre and sixth rims entry, tread depths of 5.3 and 1.3 mm, pressure of 0 PSI and a rear-right rim note. The number of pages varies with content.
+
+Before field rollout, use a test booking on a physical phone.
+
+1. Open the jump bar, select each wheel with one hand and check the orientation against the vehicle. Confirm that the bottom sheet remains usable with the numeric keyboard open.
+2. Photograph a gauge at one position. Attach a rim close-up from the phone gallery. Confirm both upload to the configured media account. Reopen the draft on another device and match each image to its position.
+3. Publish the test report. Compare the customer view and downloaded PDF with the gauge reading, numbered badge and photo. Start a correction and verify that the previous PDF and published observations remain accessible until the replacement is published.
