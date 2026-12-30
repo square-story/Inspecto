@@ -1,4 +1,8 @@
-import type { DiagramTemplate, DiagramMark } from '@/features/inspection/diagram-template';
+import {
+    diagramKinds,
+    type DiagramTemplate,
+    type DiagramMark,
+} from '@/features/inspection/diagram-template';
 import { ReportCamera } from './ReportCamera';
 import { Camera } from 'lucide-react';
 import { PhotoAnnotator } from './PhotoAnnotator';
@@ -153,7 +157,7 @@ export const ReportEvidenceEditor = forwardRef<
                 );
             }),
         );
-        for (const kind of ['exterior', 'tyres'] as const) {
+        for (const kind of diagramKinds) {
             getValues(`content.${kind}`)?.marks.forEach((mark, markIndex) => {
                 if (mark.photoIds.includes(removed.id))
                     setValue(

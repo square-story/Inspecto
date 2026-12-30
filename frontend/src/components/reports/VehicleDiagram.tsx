@@ -39,44 +39,61 @@ export function VehicleDiagram({
                         </text>
                     ))}
                     {panels.map((panel) => {
+                        const hitPath = 'hitPath' in panel ? panel.hitPath : undefined;
                         const path = (
-                            <path
-                                key={panel.id}
-                                d={panel.path}
-                                transform={panel.transform || undefined}
-                                fill={panel.fill}
-                                data-panel={template.kind === 'exterior' ? panel.id : undefined}
-                                data-tyre={template.kind === 'tyres' ? panel.id : undefined}
-                                role={onSelect ? 'button' : undefined}
-                                aria-label={`${panel.label}, ${panel.condition}`}
-                                tabIndex={onSelect ? 0 : undefined}
-                                className={
-                                    onSelect
-                                        ? 'cursor-pointer touch-manipulation hover:stroke-blue-700 hover:stroke-[3] focus-visible:stroke-blue-700 focus-visible:stroke-[4] focus-visible:outline-none'
-                                        : undefined
-                                }
-                                onClick={onSelect && (() => onSelect(panel.id))}
-                                onKeyDown={
-                                    onSelect &&
-                                    ((event) => {
-                                        if (event.key === 'Enter' || event.key === ' ') {
-                                            event.preventDefault();
-                                            onSelect(panel.id);
-                                        }
-                                    })
-                                }
-                            >
-                                <title>
-                                    {panel.label} · {panel.condition}
-                                </title>
-                            </path>
+                            <g key={panel.id}>
+                                {hitPath && (
+                                    <path
+                                        d={panel.path}
+                                        fill={panel.fill}
+                                        aria-hidden="true"
+                                        pointerEvents="none"
+                                    />
+                                )}
+                                <path
+                                    d={hitPath ?? panel.path}
+                                    transform={panel.transform || undefined}
+                                    fill={hitPath ? 'transparent' : panel.fill}
+                                    stroke={hitPath ? 'transparent' : undefined}
+                                    data-part={panel.id}
+                                    data-component={
+                                        template.kind === 'engine' ? panel.id : undefined
+                                    }
+                                    data-panel={template.kind === 'exterior' ? panel.id : undefined}
+                                    data-tyre={template.kind === 'tyres' ? panel.id : undefined}
+                                    role={onSelect ? 'button' : undefined}
+                                    aria-label={`${panel.label}, ${panel.condition}`}
+                                    tabIndex={onSelect ? 0 : undefined}
+                                    className={
+                                        onSelect
+                                            ? 'cursor-pointer touch-manipulation hover:stroke-blue-700 hover:stroke-[3] focus-visible:stroke-blue-700 focus-visible:stroke-[4] focus-visible:outline-none'
+                                            : anchorPrefix && panel.number && hitPath
+                                              ? 'hover:stroke-blue-700 group-focus-visible:stroke-blue-700'
+                                              : undefined
+                                    }
+                                    onClick={onSelect && (() => onSelect(panel.id))}
+                                    onKeyDown={
+                                        onSelect &&
+                                        ((event) => {
+                                            if (event.key === 'Enter' || event.key === ' ') {
+                                                event.preventDefault();
+                                                onSelect(panel.id);
+                                            }
+                                        })
+                                    }
+                                >
+                                    <title>
+                                        {panel.label} · {panel.condition}
+                                    </title>
+                                </path>
+                            </g>
                         );
                         if (!anchorPrefix || !panel.number) return path;
                         return (
                             <a
                                 key={panel.id}
                                 href={`#${anchorPrefix}${template.noun}-${panel.id}`}
-                                className="cursor-pointer hover:stroke-blue-700 hover:stroke-[3] focus-visible:stroke-blue-700 focus-visible:stroke-[4]"
+                                className="group cursor-pointer hover:stroke-blue-700 hover:stroke-[3] focus-visible:stroke-blue-700 focus-visible:stroke-[4]"
                                 aria-label={`${template.noun} ${panel.number}, ${panel.label}, ${panel.condition}. View details`}
                             >
                                 {path}

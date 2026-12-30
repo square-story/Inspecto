@@ -74,3 +74,7 @@ Deploy the API first. Keep a compatible writer and reader during rollback. An ol
 ### Step 2 · Customer and print delivery
 
 [ReportDocument](../../frontend/src/components/reports/ReportDocument.tsx) and the [server renderer](../../backend/src/domain/reporting/diagram-html.ts) show a location disclaimer alongside the schematic. A component photo appears with the numbered observation. Each online revision has its own anchor prefix. All eight document checks passed, including a generated engine PDF, escaped labels and notes, reverse input order and missing media.
+
+### Step 3 · Touch editing and evidence
+
+[InspectionReport](../../frontend/src/pages/inspector/InspectionReport.tsx) uses the registry for the jump bar and editor cards. [VehicleDiagram](../../frontend/src/components/reports/VehicleDiagram.tsx) draws a transparent target over each engine silhouette and caption. This makes the inside of a hose bend tappable without changing the printed geometry. [DiagramEditor](../../frontend/src/components/inspector/DiagramEditor.tsx) prompts for observations and keeps tyre measurements out of the engine sheet. [ReportEvidenceEditor](../../frontend/src/components/inspector/ReportEvidenceEditor.tsx) visits every registered diagram when removing a photo.

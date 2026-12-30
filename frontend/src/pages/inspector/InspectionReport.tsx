@@ -1,4 +1,4 @@
-import { exteriorTemplate, tyresTemplate } from '@/features/inspection/diagram-template';
+import { diagramTemplates } from '@/features/inspection/diagram-template';
 import { DiagramEditor } from '@/components/inspector/DiagramEditor';
 import { ReportCorrection } from '@/components/inspector/ReportCorrection';
 import { ReportHistory } from '@/components/reports/ReportHistory';
@@ -46,12 +46,16 @@ function ReportJumpBar() {
             aria-label="Jump to report section"
             className="flex min-w-0 gap-2 overflow-x-auto pb-1"
         >
-            <Button asChild variant="secondary" className="min-h-11 shrink-0">
-                <a href="#exterior-condition">Exterior map</a>
-            </Button>
-            <Button asChild variant="outline" className="min-h-11 shrink-0">
-                <a href="#tyres-wheels">Tyres &amp; Wheels</a>
-            </Button>
+            {diagramTemplates.map((template) => (
+                <Button
+                    key={template.kind}
+                    asChild
+                    variant="secondary"
+                    className="min-h-11 shrink-0"
+                >
+                    <a href={`#${template.id}`}>{template.jumpLabel}</a>
+                </Button>
+            ))}
             <Button asChild variant="outline" className="min-h-11 shrink-0">
                 <a href="#photo-evidence">Photos</a>
             </Button>
@@ -398,7 +402,7 @@ export default function InspectionReportPage() {
                                 />
                             </CardContent>
                         </Card>
-                        {[exteriorTemplate, tyresTemplate].map((template) => (
+                        {diagramTemplates.map((template) => (
                             <DiagramEditor
                                 key={template.kind}
                                 template={template}

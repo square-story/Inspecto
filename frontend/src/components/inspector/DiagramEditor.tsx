@@ -185,13 +185,19 @@ function PartSheet({
                         </div>
                     </fieldset>
                     <label className="block space-y-2 text-sm font-semibold">
-                        <span>Damage note</span>
+                        <span>
+                            {template.kind === 'engine' ? 'Observation note' : 'Damage note'}
+                        </span>
                         <Textarea
                             className="font-normal"
                             maxLength={2000}
                             value={note}
                             onChange={(event) => setNote(event.target.value)}
-                            placeholder="Describe the location and extent of any damage."
+                            placeholder={
+                                template.kind === 'engine'
+                                    ? 'Describe the location, fluid, readings with units or other visible signs.'
+                                    : 'Describe the location and extent of any damage.'
+                            }
                         />
                     </label>
                     {photos.length > 0 && (
@@ -329,8 +335,10 @@ export function DiagramEditor({
                     </span>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                    Tap a {template.noun} or choose its name below. Left and right follow the
-                    vehicle facing forward.
+                    Tap a {template.noun} or choose its name below.{' '}
+                    {'description' in template
+                        ? template.description
+                        : 'Left and right follow the vehicle facing forward.'}
                 </p>
                 {pending && (
                     <a className="text-sm underline" href="#photo-evidence">
@@ -344,11 +352,7 @@ export function DiagramEditor({
                     <select
                         value=""
                         disabled={locked}
-                        aria-label={
-                            template.kind === 'exterior'
-                                ? 'Choose an exterior panel'
-                                : 'Choose a tyre or wheel'
-                        }
+                        aria-label={template.picker}
                         className="h-11 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
                         onChange={(event) => {
                             const part = template.parts.find(
@@ -380,6 +384,9 @@ export function DiagramEditor({
                             <li
                                 key={part.id}
                                 className="space-y-2 rounded-lg border p-3 text-sm"
+                                data-recorded-component={
+                                    template.kind === 'engine' ? part.id : undefined
+                                }
                                 data-recorded-panel={
                                     template.kind === 'exterior' ? part.id : undefined
                                 }
@@ -478,7 +485,7 @@ export function DiagramEditor({
                         else
                             document
                                 .querySelector<SVGElement>(
-                                    `#${template.id} [data-${template.kind === 'tyres' ? 'tyre' : 'panel'}="${selected}"]`,
+                                    `#${template.id} [data-part="${selected}"]`,
                                 )
                                 ?.focus({ preventScroll: true });
                     }}

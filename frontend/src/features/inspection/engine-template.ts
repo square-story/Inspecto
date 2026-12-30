@@ -23,7 +23,21 @@ function component<T extends string>(
     labelY: number,
     path: string,
 ) {
-    return { id, label, x, y, path, transform: '', caption: { x, y: labelY, text: shortLabel } };
+    // Include the caption and the gaps inside curved parts in one touch target.
+    // Bounds follow the three columns, except for the full-width radiator.
+    const [left, right] = id === 'radiator' ? [40, 400] : x === 220 ? [126, 314] : [x - 57, x + 57];
+    const top = y - (x === 220 ? 36 : 51);
+    const hitPath = `M${left} ${top} H${right} V${labelY + 5} H${left}Z`;
+    return {
+        id,
+        label,
+        x,
+        y,
+        path,
+        hitPath,
+        transform: '',
+        caption: { x, y: labelY, text: shortLabel },
+    };
 }
 
 export const engineParts = [
