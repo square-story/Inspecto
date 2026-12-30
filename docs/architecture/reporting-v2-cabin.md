@@ -39,3 +39,7 @@ Deploy the API before the editor. Preserve new content on rollback. Check the me
 ### Cabin
 
 [The cabin template](../../backend/src/domain/reporting/cabin-template.ts) has separate visual paths and hit areas. The two door strips map to one observation. The shared engine and cabin validator runs in both applications. All 20 focused contract checks passed. A print preview with all ten badges showed that the original door caption overlapped a trim strip. The caption now sits below it.
+
+### Booking checklist
+
+[The standard checklist](../../backend/src/domain/reporting/standard-checklist.ts) supplies 45 checks in nine sections. Each road wheel has its own inspection item. Version 2 applies at booking only when the package has no custom checklist. Existing checklists and seven-field legacy conversions retain their original identifiers. Freeze the order of this default when publishing future versions because item keys include a sequence number.

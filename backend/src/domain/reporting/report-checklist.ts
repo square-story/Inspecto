@@ -44,28 +44,7 @@ export const reportChecklistSchema = z
             ctx.addIssue({ code: 'custom', message: 'Checklist identifiers must be unique' });
     });
 export type ReportChecklist = z.infer<typeof reportChecklistSchema>;
-export function defaultReportChecklist(): ReportChecklist {
-    return {
-        version: 1,
-        sections: ['Exterior', 'Interior', 'Engine', 'Tires', 'Lights', 'Brakes', 'Suspension'].map(
-            (title) => ({
-                id: `section-${title.toLowerCase()}`,
-                title,
-                items: [{ id: `check-${title.toLowerCase()}`, title, required: true }],
-            }),
-        ),
-        suggestedPhotos: [
-            'Front',
-            'Rear',
-            'Left side',
-            'Right side',
-            'Dashboard',
-            'Odometer',
-            'Engine bay',
-            'Each tire',
-        ],
-    };
-}
+export { standardChecklist as defaultReportChecklist } from './standard-checklist';
 export function assertRequiredChecklist(content: ReportContent, checklist: ReportChecklist): void {
     for (const section of checklist.sections) {
         const recorded = content.sections.find((item) => item.id === section.id);

@@ -9,6 +9,8 @@ describe('report checklist', () => {
     it('provides a valid deterministic default', () => {
         expect(reportChecklistSchema.safeParse(defaultReportChecklist()).success).toBe(true);
         expect(defaultReportChecklist()).toEqual(defaultReportChecklist());
+        expect(defaultReportChecklist().sections).toHaveLength(9);
+        expect(defaultReportChecklist().sections.flatMap(section => section.items)).toHaveLength(45);
     });
     it('rejects duplicate checklist identities', () => {
         const checklist = defaultReportChecklist();

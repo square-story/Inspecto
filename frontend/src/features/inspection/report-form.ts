@@ -6,7 +6,6 @@ import {
     exteriorParts,
     type ExteriorPart,
 } from './exterior-template';
-import { defaultChecklist } from './report-checklist';
 import { z } from 'zod';
 import type { Inspection } from './types';
 import type { ReportContent } from './report-content';
@@ -184,12 +183,12 @@ export function initialReport(inspection: Inspection): ReportFormValues {
                   })),
               }))
             : components.map((title, index) => ({
-                  id: defaultChecklist().sections[index].id,
+                  id: `section-${title.toLowerCase()}`,
                   title,
                   findings: [
                       {
                           ...newFinding(title),
-                          id: defaultChecklist().sections[index].items[0].id,
+                          id: `check-${title.toLowerCase()}`,
                           ...(report?.[legacyKeys[index]]
                               ? {
                                     outcome: 'assessed' as const,
