@@ -1,6 +1,6 @@
 import { IReportService } from "../core/interfaces/services/report.service.interface";
 import { Request, Response } from "express";
-import { IInspectionInput, InspectionStatus } from "../models/inspection.model";
+import { IInspectionInput } from "../models/inspection.model";
 import { ObjectId } from "mongoose";
 import { IInspectionController } from "../core/interfaces/controllers/inspection.controller.interface";
 import { inject, injectable } from "inversify";

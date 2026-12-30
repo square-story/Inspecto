@@ -25,7 +25,9 @@ export class InspectionRepository extends BaseRepository<IInspectionDocument> im
       if (!inspection?.report) return null;
       const previous = inspection.toObject().report!;
       await ReportRevision.create([{ inspection: inspection._id, version: previous.version, report: previous, reason, createdBy: inspectorId }], { session });
-      const { reportPdfUrl: _pdf, submittedAt: _submitted, ...draft } = previous;
+      const draft = { ...previous };
+      delete draft.reportPdfUrl;
+      delete draft.submittedAt;
       return this.model.findOneAndUpdate({ _id: id, 'report.status': 'completed' }, {
         $set: { publishedReport: previous, payoutSettled: true, report: { ...draft, status: 'draft', pdfStatus: 'pending', version: expectedVersion + 1 } },
       }, { new: true, session }).exec();
