@@ -15,7 +15,8 @@ import { IPaymentService } from '../core/interfaces/services/payment.service.int
 import { ServiceError } from '../core/errors/service.error';
 import { prepareReportWrite } from '../domain/reporting/report-write';
 import { generateInspectionPDF } from '../utils/pdf.utils';
-import { uploadToCloudinary } from '../utils/cloudinary.utils';
+import { z } from 'zod';
+import { uploadToCloudinary, storeReportVideo, signedReportVideo } from '../utils/cloudinary.utils';
 import { ReportStatus, InspectionStatus } from '../models/inspection.model';
 
 @injectable()
@@ -25,6 +26,54 @@ export class ReportService implements IReportService {
         @inject(TYPES.PaymentService) private payments: IPaymentService,
         @inject(TYPES.NotificationService) private notifications?: INotificationService,
     ) {}
+
+    async uploadVideo(id: string, inspectorId: string, bytes: Buffer) {
+        if (
+            !Types.ObjectId.isValid(id) ||
+            !Buffer.isBuffer(bytes) ||
+            !bytes.length ||
+            bytes.length > 25 * 1024 * 1024
+        )
+            throw new ServiceError('Choose an MP4, MOV or WebM up to 25 MB');
+        const inspection = await this.inspections.findById(new Types.ObjectId(id));
+        if (
+            !inspection ||
+            String(inspection.inspector) !== inspectorId ||
+            inspection.report?.status === ReportStatus.COMPLETED ||
+            !(
+                inspection.status === InspectionStatus.CONFIRMED ||
+                (inspection.status === InspectionStatus.COMPLETED &&
+                    inspection.report?.status === ReportStatus.DRAFT)
+            )
+        )
+            throw new ServiceError('Inspection access denied', undefined, 403);
+        const key = randomUUID();
+        await storeReportVideo(`inspection_video/${inspection._id}/${key}`, bytes);
+        return key;
+    }
+
+    async playVideo(id: string, viewerId: string, role: string, clipId: string) {
+        if (!Types.ObjectId.isValid(id) || !z.string().uuid().safeParse(clipId).success)
+            throw new ServiceError('Invalid clip');
+        const inspection = await this.inspections.findById(new Types.ObjectId(id));
+        if (!inspection) throw new ServiceError('Inspection not found', undefined, 404);
+        const assigned = role === 'inspector' && String(inspection.inspector) === viewerId;
+        const owner = role === 'user' && String(inspection.user) === viewerId;
+        const published =
+            inspection.report?.status === ReportStatus.COMPLETED
+                ? inspection.report
+                : inspection.publishedReport;
+        if (
+            !assigned &&
+            !(
+                owner &&
+                (published?.content?.videos?.some((clip) => clip.id === clipId) ||
+                    (await this.inspections.hasArchivedVideo(id, clipId)))
+            )
+        )
+            throw new ServiceError('Video access denied', undefined, 403);
+        return signedReportVideo(`inspection_video/${inspection._id}/${clipId}`);
+    }
 
     async startRevision(id: string, inspectorId: string, expectedVersion: number, reason: string) {
         if (

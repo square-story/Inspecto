@@ -166,6 +166,31 @@ describe('report delivery', () => {
         expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
         expect(pdf.length).toBeGreaterThan(5000);
     }, 30000);
+    it('preserves clips in older drafts and publishes only caption text without step metadata', () => {
+        const inspection = fixture();
+        const content = inspection.report!.content!;
+        const videos = [{ id: '621dda3e-30cd-4cd8-b185-01b3b3bea511', caption: 'Start <idle>' }];
+        const progress = {
+            current: 'outcome',
+            completed: ['details', 'diagrams', 'section:brakes'],
+        };
+        const saved = prepareReportWrite({ content: { ...content, progress, videos } }, true);
+        expect(prepareReportWrite({ content }, true, saved).content?.videos).toEqual(videos);
+        expect(
+            prepareReportWrite({ content: { ...content, videos: [] } }, true, saved).content
+                ?.videos,
+        ).toEqual([]);
+        const published = prepareReportWrite(
+            { content: saved.content, mileage: '100', passedInspection: false, fuelLevel: 'half' },
+            false,
+        );
+        expect(published.content?.progress).toBeUndefined();
+        expect(saved.content?.progress).toEqual(progress);
+        inspection.report!.content = published.content;
+        const html = renderReportHtml(inspection, []);
+        expect(html).toContain('Start &lt;idle&gt;');
+        expect(html).not.toContain(videos[0].id);
+    });
     it('keeps legacy ratings and gallery photos renderable', () => {
         const inspection = fixture();
         inspection.set('report', {

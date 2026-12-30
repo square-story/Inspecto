@@ -104,13 +104,18 @@ integration('report MongoDB transactions (isolated local replica set)', () => {
             report: { status: 'draft', version: 0, ...report },
         });
     }
-    it('persists all three diagrams and preserves shared evidence in the published copy and archive', async () => {
+    it('persists all four diagrams and preserves video and shared evidence in the published copy and archive', async () => {
         const inspection = await fixture();
         const id = String(inspection._id);
         const actor = String(inspection.inspector);
         const content: NonNullable<IInspectionReport['content']> = {
             sections: [],
             photos: [{ id: 'detail', publicId: 'test/photo' }],
+            videos: [{ id: '621dda3e-30cd-4cd8-b185-01b3b3bea511', caption: 'Cold start' }],
+            cabin: {
+                template: 'cabin-v1',
+                marks: [{ part: 'door-trims', condition: 'attention', issues: ['Loose'], photoIds: ['detail'] }],
+            },
             engine: {
                 template: 'engine-v1',
                 marks: [{
@@ -143,12 +148,19 @@ integration('report MongoDB transactions (isolated local replica set)', () => {
                 exterior: { template: 'exterior-v1', marks: [] },
                 tyres: { template: 'tyres-v1', marks: [] },
                 engine: { template: 'engine-v1', marks: [] },
+                cabin: { template: 'cabin-v1', marks: [] },
+                videos: [],
+                progress: { current: 'diagrams', completed: ['details'] },
             },
         });
         const current = await inspectionModel.findById(id);
         expect(current?.report?.content?.exterior?.marks).toEqual([]);
         expect(current?.report?.content?.tyres?.marks).toEqual([]);
         expect(current?.report?.content?.engine?.marks).toEqual([]);
+        expect(current?.report?.content?.cabin?.marks).toEqual([]);
+        expect(current?.report?.content?.progress).toEqual({ current: 'diagrams', completed: ['details'] });
+        expect(current?.report?.content?.videos).toEqual([]);
+        expect(await inspections.hasArchivedVideo(id, content.videos![0].id)).toBe(true);
         expect(current?.publishedReport?.content).toEqual(content);
         expect((await inspections.listReportRevisions(id))[0].report.content).toEqual(content);
     });

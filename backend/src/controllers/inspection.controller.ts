@@ -241,6 +241,24 @@ export class InspectionController implements IInspectionController {
         }
     }
 
+    uploadVideo = async (req: Request, res: Response): Promise<void> => {
+        try {
+            const id = await this._reportService.uploadVideo(req.params.inspectionId, req.user?.userId ?? '', req.body);
+            res.status(201).json({ id });
+        } catch (error) {
+            res.status(error instanceof ServiceError ? error.statusCode : 500).json({ message: error instanceof ServiceError ? error.message : 'Video upload failed' });
+        }
+    }
+
+    playVideo = async (req: Request, res: Response): Promise<void> => {
+        try {
+            const url = await this._reportService.playVideo(req.params.inspectionId, req.user?.userId ?? '', req.user?.role ?? '', req.params.clipId);
+            res.set('Cache-Control', 'private, no-store').json({ url });
+        } catch (error) {
+            res.status(error instanceof ServiceError ? error.statusCode : 500).json({ message: error instanceof ServiceError ? error.message : 'Video unavailable' });
+        }
+    }
+
     startReportRevision = async (req: Request, res: Response): Promise<void> => {
         try {
             const report = await this._reportService.startRevision(req.params.inspectionId, req.user?.userId ?? '', req.body.expectedVersion, req.body.reason);

@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, raw } from "express";
 import { authorizeRole } from "../middlewares/role.middleware";
 import { container } from "../di/container";
 import { TYPES } from "../di/types";
@@ -23,6 +23,11 @@ router.post("/book", authenticateToken, authorizeRole('user'), inspectionControl
 router.put('/update', authenticateToken, authorizeRole('user'), inspectionController.updateInspection)
 
 router.get('/available-slots/:inspectorId/:date', authenticateToken, authorizeRole('user'), inspectionController.getAvailableSlots);
+
+router.post('/:inspectionId/report-videos', authenticateToken, authorizeRole('inspector'),
+    raw({ type: ['video/mp4', 'video/quicktime', 'video/webm'], limit: '25mb', inflate: false }),
+    inspectionController.uploadVideo);
+router.get('/:inspectionId/report-videos/:clipId', authenticateToken, authorizeRole('inspector', 'user'), inspectionController.playVideo);
 
 router.post('/submit-report', authenticateToken, authorizeRole('inspector'), inspectionController.submitInspectionReport);
 

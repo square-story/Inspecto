@@ -70,6 +70,19 @@ export function prepareReportWrite(
             content = preserved.data;
         }
     }
+    if (content && !content.videos && existing?.content?.videos?.length) {
+        const retained = reportContentSchema.safeParse({
+            ...content,
+            videos: existing.content.videos,
+        });
+        if (!retained.success)
+            throw new ServiceError(
+                'Reload the updated editor to preserve video evidence',
+                'reportData.content',
+                409,
+            );
+        content = retained.data;
+    }
     if (formatVersion === 2 && !content) {
         throw new ServiceError('Format 2 requires content', 'reportData.content');
     }

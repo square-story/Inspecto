@@ -32,6 +32,10 @@ export class InspectionRepository extends BaseRepository<IInspectionDocument> im
     });
   }
 
+  async hasArchivedVideo(id: string, clipId: string): Promise<boolean> {
+    return !!(await ReportRevision.exists({ inspection: id, 'report.content.videos.id': clipId }));
+  }
+
   async listReportRevisions(id: string, page = 1, limit = 10): Promise<IReportRevision[]> {
     return ReportRevision.find({ inspection: id }).sort({ version: -1 }).skip((page - 1) * limit).limit(limit).lean().exec();
   }
