@@ -61,6 +61,45 @@ describe('report delivery', () => {
         expect(html).not.toContain('<script>');
         expect(html).toContain('Photo unavailable');
     });
+    it('prints panel badges in template order, escapes notes and groups panel photos', async () => {
+        const inspection = fixture();
+        const content = inspection.report!.content!;
+        content.sections[0].findings[0].photoIds = [];
+        expect(renderReportHtml(inspection, [])).not.toContain('Exterior condition');
+        content.exterior = {
+            template: 'exterior-v1',
+            marks: [
+                {
+                    part: 'rear-right-door',
+                    condition: 'damaged',
+                    issues: ['Dent'],
+                    note: '<script>bad()</script>',
+                    photoIds: ['photo'],
+                },
+                {
+                    part: 'bonnet',
+                    condition: 'partially_repainted',
+                    issues: ['Paint mismatch'],
+                    photoIds: [],
+                },
+            ],
+        };
+        const html = renderReportHtml(inspection, []);
+        expect(html).toContain('1. Bonnet · Partially repainted');
+        expect(html).toContain('2. Rear-right door · Damaged');
+        expect(html).toContain('Paint mismatch');
+        expect(html).toContain('&lt;script&gt;bad()&lt;/script&gt;');
+        expect(html).not.toContain('General photo evidence');
+        expect(html).toContain('Photo 1 · Pad evidence');
+        expect(html.match(/<circle /g)).toHaveLength(2);
+        content.exterior.marks[0].note = 'Panel damage. '.repeat(140);
+        jest.mocked(loadReportPhoto).mockRejectedValue(new Error('Missing'));
+        const buffer = await generateInspectionPDF(inspection);
+        expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
+        expect((buffer.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(
+            1,
+        );
+    }, 30000);
     it('keeps legacy ratings and gallery photos renderable', () => {
         const inspection = fixture();
         inspection.set('report', {
@@ -115,10 +154,14 @@ describe('report delivery', () => {
     it('produces a real PDF despite missing private assets', async () => {
         jest.mocked(loadReportPhoto).mockRejectedValue(new Error('Asset unavailable'));
         const inspection = fixture();
-        inspection.report!.additionalNotes = 'Long observation with readable wrapping. '.repeat(200);
+        inspection.report!.additionalNotes = 'Long observation with readable wrapping. '.repeat(
+            200,
+        );
         const buffer = await generateInspectionPDF(inspection);
         expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
         expect(buffer.length).toBeGreaterThan(5000);
-        expect((buffer.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(1);
+        expect((buffer.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(
+            1,
+        );
     }, 30_000);
 });

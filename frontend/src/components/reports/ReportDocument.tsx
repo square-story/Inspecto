@@ -1,3 +1,5 @@
+import { ExteriorDiagram } from './ExteriorDiagram';
+import { exteriorRows } from '@/features/inspection/exterior-template';
 import { ReportDamageMap } from './ReportDamageMap';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +28,8 @@ export function ReportDocument({
         );
     const limitations = findings.filter((finding) => finding.outcome !== 'assessed');
     const linked = new Set(findings.flatMap((finding) => finding.photoIds));
+    const marks = content.exterior?.marks ?? [];
+    marks.forEach((mark) => mark.photoIds.forEach((id) => linked.add(id)));
     const photo = (id: string) => {
         const item = content.photos.find((photo) => photo.id === id);
         return item ? (
@@ -146,6 +150,32 @@ export function ReportDocument({
                                     <p className="whitespace-pre-wrap break-words">
                                         {item.recommendedAction || item.observation}
                                     </p>
+                                </li>
+                            ))}
+                        </ol>
+                    </CardContent>
+                </Card>
+            )}
+            {marks.length > 0 && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Exterior condition</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid min-w-0 gap-6 lg:grid-cols-2">
+                        <ExteriorDiagram marks={marks} />
+                        <ol className="min-w-0 space-y-4">
+                            {exteriorRows(marks).map(({ part, mark, style }, index) => (
+                                <li key={part.id} className="space-y-2 border-b pb-4">
+                                    <h3 className="font-semibold">
+                                        {index + 1}. {part.label}
+                                    </h3>
+                                    <p>{[style.label, ...mark.issues].join(' · ')}</p>
+                                    {mark.note && (
+                                        <p className="whitespace-pre-wrap break-words">
+                                            {mark.note}
+                                        </p>
+                                    )}
+                                    {mark.photoIds.map(photo)}
                                 </li>
                             ))}
                         </ol>
