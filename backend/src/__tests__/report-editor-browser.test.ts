@@ -1,3 +1,4 @@
+import { cabinParts } from '../domain/reporting/cabin-template';
 import { engineParts, engineIssues } from '../domain/reporting/engine-template';
 import { tyreParts } from '../domain/reporting/tyres-template';
 import { tmpdir } from 'os';
@@ -195,6 +196,21 @@ browserTests('built report editor with stubbed API', () => {
             label,
         );
     }
+    async function next(page: Page, target: string) {
+        await click(page, 'Next');
+        await page.waitForSelector(target);
+    }
+    async function reviewDiagrams(page: Page) {
+        await next(page, '#edit-section-0');
+        await next(page, '#passedInspection');
+        await click(page, 'Review report');
+        await page.waitForSelector('nav[aria-label="Report sections"]');
+    }
+    async function returnToDiagrams(page: Page) {
+        await click(page, 'Continue editing');
+        await click(page, 'Diagrams');
+        await page.waitForSelector('#exterior-condition');
+    }
     it('loads, saves a versioned draft, links evidence, and validates pending findings', async () => {
         const { page, writes, errors } = await openEditor();
         await page.locator('input[id="mileage"]').fill('150');
@@ -203,8 +219,14 @@ browserTests('built report editor with stubbed API', () => {
         expect(writes[0].expectedVersion).toBe(0);
         expect(writes[0].reportData.mileage).toBe('150');
         expect(writes[0].reportData.content.sections[0].findings[0].photoIds).toEqual(['photo']);
+        await next(page, '#engine-bay');
+        await next(page, '#edit-section-0');
         await click(page, 'Add finding');
-        await click(page, 'Review report');
+        expect(
+            await page.$$eval('button', (buttons) =>
+                buttons.some((button) => button.textContent === 'Next' && button.disabled),
+            ),
+        ).toBe(true);
         await page.waitForFunction(() =>
             document.body.textContent?.includes('record an assessment or limitation'),
         );
@@ -216,6 +238,7 @@ browserTests('built report editor with stubbed API', () => {
         const { page, writes, errors } = await openEditor();
         page.setDefaultTimeout(6000);
         await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        await next(page, '#engine-bay');
         const diagram = '#exterior-condition';
         const door = '[data-panel="front-left-door"]';
         const row = '[data-recorded-panel="front-left-door"]';
@@ -250,7 +273,7 @@ browserTests('built report editor with stubbed API', () => {
         await page.locator('[role="dialog"] input[value="damaged"]').click();
         await click(page, 'Dent');
         await page.type('[role="dialog"] textarea', 'Crease near handle');
-        await page.click('[role="dialog"] input[type="checkbox"]');
+        await page.locator('[role="dialog"] input[type="checkbox"]').click();
         await click(page, 'Save panel');
         await page.waitForSelector(row);
         await page.waitForSelector('[role="dialog"]', { hidden: true });
@@ -269,7 +292,7 @@ browserTests('built report editor with stubbed API', () => {
         );
         await click(page, 'Save draft');
         await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
-        const { content } = writes[0].reportData;
+        const { content } = writes[1].reportData;
         expect(content).toMatchObject({
             exterior: {
                 template: 'exterior-v1',
@@ -287,14 +310,14 @@ browserTests('built report editor with stubbed API', () => {
         expect(content.sections[0].findings[0].photoIds).toEqual(['photo']);
         await page.reload();
         await page.waitForSelector(row);
-        await click(page, 'Review report');
+        await reviewDiagrams(page);
         await page.waitForFunction(() => document.body.textContent?.includes('1. Front-left door'));
-        expect(await page.$$('[data-panel="front-left-door"]')).toHaveLength(2);
-        await page.tap('a[href="#report-1-panel-front-left-door"] path');
+        expect(await page.$$('[data-panel="front-left-door"]')).toHaveLength(1);
+        await page.tap('a[href="#report-5-panel-front-left-door"] path');
         await page.waitForFunction(() =>
             document.querySelector(':target')?.textContent?.includes('Crease near handle'),
         );
-        await click(page, 'Continue editing');
+        await returnToDiagrams(page);
         await click(page, 'Remove photo');
         await page.waitForFunction(
             () => document.querySelectorAll('[data-recorded-panel] a').length === 1,
@@ -310,7 +333,7 @@ browserTests('built report editor with stubbed API', () => {
         await page.waitForSelector(row, { hidden: true });
         await click(page, 'Save draft');
         await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
-        expect(writes[1].reportData.content).toMatchObject({
+        expect(writes[6].reportData.content).toMatchObject({
             exterior: { marks: [] },
             photos: [{ id: content.photos[1].id }],
         });
@@ -322,6 +345,7 @@ browserTests('built report editor with stubbed API', () => {
         const { page, writes, errors } = await openEditor();
         page.setDefaultTimeout(7000);
         await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        await next(page, '#engine-bay');
         const tyre = '[data-tyre="front-left"]';
         const row = '[data-recorded-tyre="front-left"]';
         const dialog = '[role="dialog"]';
@@ -412,7 +436,7 @@ browserTests('built report editor with stubbed API', () => {
         }
         await click(page, 'Save draft');
         await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
-        const { content } = writes[0].reportData;
+        const { content } = writes[1].reportData;
         expect(content).toMatchObject({
             exterior: { marks: [{ part: 'bonnet', photoIds: ['photo'] }] },
             tyres: {
@@ -438,18 +462,18 @@ browserTests('built report editor with stubbed API', () => {
         });
         await page.reload();
         await page.waitForSelector(row);
-        await click(page, 'Review report');
-        await page.waitForSelector('#report-1-position-rims');
-        expect(await page.$eval('#report-1-position-rims', (node) => node.textContent)).toContain(
+        await reviewDiagrams(page);
+        await page.waitForSelector('#report-5-position-rims');
+        expect(await page.$eval('#report-5-position-rims', (node) => node.textContent)).toContain(
             '2. Wheel rims',
         );
-        await page.tap('a[href="#report-1-position-front-left"] path');
+        await page.tap('a[href="#report-5-position-front-left"] path');
         await page.waitForFunction(() =>
             document
                 .querySelector(':target')
                 ?.textContent?.includes('Tread depth 3.2 mm · Pressure 0 PSI'),
         );
-        await click(page, 'Continue editing');
+        await returnToDiagrams(page);
         await click(page, 'Remove photo');
         await page.waitForFunction(
             () =>
@@ -467,7 +491,7 @@ browserTests('built report editor with stubbed API', () => {
         await page.waitForSelector('[data-recorded-tyre="rims"]', { hidden: true });
         await click(page, 'Save draft');
         await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
-        expect(writes[1].reportData.content).toMatchObject({
+        expect(writes[6].reportData.content).toMatchObject({
             sections: [{ findings: [{ photoIds: [] }] }],
             exterior: { marks: [{ part: 'bonnet', photoIds: [] }] },
             tyres: {
@@ -483,6 +507,7 @@ browserTests('built report editor with stubbed API', () => {
         const { page, writes, errors } = await openEditor();
         page.setDefaultTimeout(7000);
         await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        await next(page, '#engine-bay');
         const picker = '[aria-label="Choose an engine component"]';
         const hoseRow = '[data-recorded-component="hoses"]';
         const modal = '[role="dialog"]';
@@ -566,7 +591,7 @@ browserTests('built report editor with stubbed API', () => {
         await page.waitForSelector('[data-recorded-component="engine-block"]');
         await click(page, 'Save draft');
         await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
-        const { content } = writes[0].reportData;
+        const { content } = writes[1].reportData;
         expect(content).toMatchObject({
             engine: {
                 template: 'engine-v1',
@@ -589,16 +614,16 @@ browserTests('built report editor with stubbed API', () => {
         });
         await page.reload();
         await page.waitForSelector(hoseRow);
-        await click(page, 'Review report');
-        await page.waitForSelector('#report-1-component-hoses');
-        expect(await page.$eval('#report-1-component-hoses', (node) => node.textContent)).toContain(
+        await reviewDiagrams(page);
+        await page.waitForSelector('#report-5-component-hoses');
+        expect(await page.$eval('#report-5-component-hoses', (node) => node.textContent)).toContain(
             '2. Hoses',
         );
-        await page.tap('a[href="#report-1-component-hoses"] [data-component="hoses"]');
+        await page.tap('a[href="#report-5-component-hoses"] [data-component="hoses"]');
         await page.waitForFunction(() =>
             document.querySelector(':target')?.textContent?.includes('Upper radiator joint'),
         );
-        await click(page, 'Continue editing');
+        await returnToDiagrams(page);
         await page.select(picker, 'hoses');
         await page.locator('input[value="ok"]').click();
         await click(page, 'Cancel');
@@ -612,7 +637,7 @@ browserTests('built report editor with stubbed API', () => {
         await page.waitForSelector('[data-recorded-component="engine-block"]', { hidden: true });
         await click(page, 'Save draft');
         await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
-        expect(writes[1].reportData.content).toMatchObject({
+        expect(writes[6].reportData.content).toMatchObject({
             sections: [{ findings: [{ photoIds: [] }] }],
             engine: {
                 marks: [
@@ -621,6 +646,76 @@ browserTests('built report editor with stubbed API', () => {
             },
             photos: [{ id: content.photos[1].id }],
         });
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 30000);
+
+    it('gates Next, restores a cabin draft and revisits completed steps', async () => {
+        const { page, writes, errors } = await openEditor();
+        page.setDefaultTimeout(6000);
+        await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        await page.locator('#mileage').fill('0');
+        const disabled = () =>
+            page.$$eval('button', (buttons) =>
+                buttons.some((button) => button.textContent === 'Next' && button.disabled),
+            );
+        expect(await disabled()).toBe(true);
+        expect(writes).toHaveLength(0);
+        await page.locator('#mileage').fill('124');
+        await next(page, '#interior-cabin');
+        await page.tap('a[href="#interior-cabin"]');
+        await page.waitForFunction(
+            () => document.getElementById('interior-cabin')!.getBoundingClientRect().top < 45,
+        );
+        const targets = await page.$eval(
+            '#interior-cabin svg',
+            (svg, parts) => {
+                const matrix = (svg as SVGSVGElement).getScreenCTM()!;
+                return parts.map(({ x, y }) => {
+                    const point = new DOMPoint(x, y).matrixTransform(matrix);
+                    return document.elementFromPoint(point.x, point.y)?.getAttribute('data-part');
+                });
+            },
+            cabinParts,
+        );
+        expect(targets).toEqual(cabinParts.map((part) => part.id));
+        await page.tap('[data-part="driver-seat"]');
+        await page.locator('input[value="attention"]').click();
+        await click(page, 'Torn');
+        await page.type('[role="dialog"] textarea', 'Outer edge');
+        await click(page, 'Save area');
+        await page.waitForSelector('[aria-label="Attach photos for Driver seat"]');
+        await page.locator('[aria-label="Take photo for Driver seat"]').click();
+        await click(page, 'Capture photo');
+        await click(page, 'Use photo');
+        await page.waitForSelector('[data-recorded-part="driver-seat"] a');
+        await next(page, '#edit-section-0');
+        expect(writes[1].reportData.content).toMatchObject({
+            progress: { current: 'section:brakes', completed: ['details', 'diagrams'] },
+            cabin: {
+                marks: [
+                    {
+                        part: 'driver-seat',
+                        issues: ['Torn'],
+                        note: 'Outer edge',
+                        photoIds: [writes[1].reportData.content.photos[1].id],
+                    },
+                ],
+            },
+        });
+        await page.reload();
+        await page.waitForSelector('#edit-section-0');
+        await click(page, 'Add measurement');
+        await page.waitForSelector('input[type="number"]');
+        expect(await disabled()).toBe(true);
+        await page.locator('input[type="number"]').fill('2.5');
+        await click(page, 'Previous');
+        await page.waitForSelector('[data-recorded-part="driver-seat"]');
+        await reviewDiagrams(page);
+        await page.waitForSelector('[id$="-area-driver-seat"]');
+        expect(await page.$eval('[id$="-area-driver-seat"]', (node) => node.textContent)).toContain(
+            'Outer edge',
+        );
         expect(errors).toEqual([]);
         await page.close();
     }, 30000);
@@ -709,17 +804,22 @@ browserTests('built report editor with stubbed API', () => {
         await click(page, 'Retake');
         await click(page, 'Capture photo');
         await click(page, 'Cancel');
+        await next(page, '#engine-bay');
+        await next(page, '#edit-section-0');
+        writes.splice(0);
         await click(page, 'Take evidence photo');
         await click(page, 'Capture photo');
         await click(page, 'Use photo');
-        await page.locator('#mileage').fill('180');
+        await page.locator('input[id="content.sections.0.title"]').fill('Brakes updated');
         await new Promise((resolve) => setTimeout(resolve, 15500));
         expect(writes).toHaveLength(0);
         release();
         await page.waitForFunction(() =>
             document.body.textContent?.includes('Photo evidence (2/100)'),
         );
-        expect(await page.evaluate(() => document.activeElement?.id)).toBe('mileage');
+        expect(await page.evaluate(() => document.activeElement?.id)).toBe(
+            'content.sections.0.title',
+        );
         await click(page, 'Save draft');
         await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
         const { photos, sections } = writes[0].reportData.content;

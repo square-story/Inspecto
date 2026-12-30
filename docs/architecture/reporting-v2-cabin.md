@@ -43,3 +43,9 @@ Deploy the API before the editor. Preserve new content on rollback. Check the me
 ### Booking checklist
 
 [The standard checklist](../../backend/src/domain/reporting/standard-checklist.ts) supplies 45 checks in nine sections. Each road wheel has its own inspection item. Version 2 applies at booking only when the package has no custom checklist. Existing checklists and seven-field legacy conversions retain their original identifiers. Freeze the order of this default when publishing future versions because item keys include a sequence number.
+
+### Guided drafts
+
+[Step validation](../../frontend/src/features/inspection/report-steps.ts) combines the existing form schema, completion rules and booking checklist. The saved keys under `content.progress` are capped at 32 completed stages (details, diagrams and up to 30 sections). Only the valid completed prefix unlocks later steps. The [editor](../../frontend/src/pages/inspector/InspectionReport.tsx) saves the destination with the report revision. If an unfinished measurement or conditional field cannot pass the strict draft schema, Previous keeps those edits in the open form and warns that they are unsaved. Finish the field before leaving the page. Review replaces the editing controls. Continue editing returns to the outcome screen. The API strips progress before publication.
+
+The 390 × 844 regression exercised invalid mileage, all ten cabin centres, a simulated seat photo, reload on the saved checklist section, a missing measurement, Previous and numbered review. Registering empty optional controls initially triggered a false unload warning. Dirty checking now compares serializable values. The reload passed without accepting a warning.

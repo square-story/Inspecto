@@ -73,6 +73,10 @@ export function prepareReportWrite(
     if (formatVersion === 2 && !content) {
         throw new ServiceError('Format 2 requires content', 'reportData.content');
     }
+    if (!isDraft && content?.progress) {
+        content = { ...content };
+        delete content.progress;
+    }
     if (!isDraft) {
         if (formatVersion === 2) {
             if (

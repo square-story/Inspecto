@@ -30,9 +30,9 @@ export const findingSchema = z
             .array(
                 z.object({
                     id: identifier,
-                    label: z.string().min(1).max(160),
+                    label: z.string().trim().min(1).max(160),
                     value: z.number().finite(),
-                    unit: z.string().min(1).max(40),
+                    unit: z.string().trim().min(1).max(40),
                     location: z.string().max(200).optional(),
                 }),
             )
@@ -77,6 +77,13 @@ export const reportFormSchema = z.object({
     content: z.object({
         engine: engineSchema.optional(),
         cabin: cabinSchema.optional(),
+        progress: z
+            .object({
+                current: z.string().min(1).max(110),
+                completed: z.array(z.string().min(1).max(110)).max(32),
+            })
+            .strict()
+            .optional(),
         tyres: z
             .object({
                 template: z.literal('tyres-v1'),
@@ -129,7 +136,7 @@ export const reportFormSchema = z.object({
             .array(
                 z.object({
                     id: identifier,
-                    title: z.string().min(1).max(160),
+                    title: z.string().trim().min(1).max(160),
                     findings: z.array(findingSchema).max(100),
                 }),
             )

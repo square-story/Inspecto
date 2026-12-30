@@ -48,6 +48,7 @@ export interface ReportContent {
     tyres?: TyreAssessment;
     engine?: EngineAssessment;
     cabin?: CabinAssessment;
+    progress?: { current: string; completed: string[] };
     sections: ReportSection[];
     photos: ReportPhoto[];
 }

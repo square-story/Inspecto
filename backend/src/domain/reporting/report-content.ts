@@ -19,6 +19,13 @@ export const reportContentSchema = z
         tyres: tyresSchema.optional(),
         engine: engineSchema.optional(),
         cabin: cabinSchema.optional(),
+        progress: z
+            .object({
+                current: z.string().min(1).max(110),
+                completed: z.array(z.string().min(1).max(110)).max(32),
+            })
+            .strict()
+            .optional(),
         sections: z
             .array(
                 z
