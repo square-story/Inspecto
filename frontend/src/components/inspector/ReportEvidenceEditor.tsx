@@ -1,3 +1,4 @@
+import type { ExteriorPart } from '@/features/inspection/exterior-template';
 import { ReportCamera } from './ReportCamera';
 import { Camera } from 'lucide-react';
 import { PhotoAnnotator } from './PhotoAnnotator';
@@ -12,11 +13,12 @@ import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
 import type { ReportFormValues } from '@/features/inspection/report-form';
 import { ReportTextField, ReportSelect } from './ReportFields';
 
+type EvidenceTarget = { kind: 'finding'; id: string } | { kind: 'exterior'; part: ExteriorPart };
 export interface ReportEvidenceHandle {
-    open: (findingId: string, mode: 'camera' | 'attach') => void;
+    open: (target: EvidenceTarget, mode: 'camera' | 'attach') => void;
 }
 interface UploadEntry {
-    findingId?: string;
+    target?: EvidenceTarget;
     id: string;
     file: File;
     progress: number;
@@ -31,7 +33,7 @@ export const ReportEvidenceEditor = forwardRef<
     const values = useWatch({ control, name: 'content.photos' });
     const [cameraOpen, setCameraOpen] = useState(false);
     const attach = useRef<HTMLInputElement>(null);
-    const target = useRef<string>();
+    const target = useRef<EvidenceTarget>();
     const [queue, setQueue] = useState<UploadEntry[]>([]);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
@@ -39,9 +41,9 @@ export const ReportEvidenceEditor = forwardRef<
     useImperativeHandle(
         ref,
         () => ({
-            open: (findingId, mode) => {
+            open: (destination, mode) => {
                 if (busy || annotating || cameraOpen) return;
-                target.current = findingId;
+                target.current = destination;
                 if (mode === 'camera') setCameraOpen(true);
                 else attach.current?.click();
             },
@@ -77,10 +79,27 @@ export const ReportEvidenceEditor = forwardRef<
                     },
                     { shouldFocus: false },
                 );
-                if (entry.findingId)
+                const destination = entry.target;
+                if (destination?.kind === 'exterior') {
+                    const exterior = getValues('content.exterior');
+                    if (exterior)
+                        setValue(
+                            'content.exterior',
+                            {
+                                ...exterior,
+                                marks: exterior.marks.map((mark) =>
+                                    mark.part === destination.part
+                                        ? { ...mark, photoIds: [...mark.photoIds, entry.id] }
+                                        : mark,
+                                ),
+                            },
+                            { shouldDirty: true },
+                        );
+                }
+                if (destination?.kind === 'finding')
                     getValues('content.sections').forEach((section, sectionIndex) =>
                         section.findings.forEach((finding, findingIndex) => {
-                            if (finding.id === entry.findingId)
+                            if (finding.id === destination.id)
                                 setValue(
                                     `content.sections.${sectionIndex}.findings.${findingIndex}.photoIds`,
                                     [...finding.photoIds, entry.id],
@@ -101,7 +120,7 @@ export const ReportEvidenceEditor = forwardRef<
         }
         setBusy(false);
     }
-    function select(files: FileList | File[] | null, findingId?: string) {
+    function select(files: FileList | File[] | null, destination?: EvidenceTarget) {
         if (!files || busy) return;
         const selected = Array.from(files);
         if (selected.length + photos.fields.length + queue.length > 100) {
@@ -123,7 +142,7 @@ export const ReportEvidenceEditor = forwardRef<
             id: crypto.randomUUID(),
             file,
             progress: 0,
-            findingId,
+            target: destination,
         }));
         setQueue((current) => [...current, ...entries]);
         void upload(entries);
@@ -139,10 +158,27 @@ export const ReportEvidenceEditor = forwardRef<
                 );
             }),
         );
+        const exterior = getValues('content.exterior');
+        if (exterior)
+            setValue(
+                'content.exterior',
+                {
+                    ...exterior,
+                    marks: exterior.marks.map((mark) => ({
+                        ...mark,
+                        photoIds: mark.photoIds.filter((id) => id !== removed.id),
+                    })),
+                },
+                { shouldDirty: true },
+            );
         photos.remove(index);
     }
     return (
-        <section className="flex flex-col gap-4" aria-label="Photo evidence">
+        <section
+            id="photo-evidence"
+            className="flex min-w-0 flex-col gap-4"
+            aria-label="Photo evidence"
+        >
             {cameraOpen && (
                 <ReportCamera
                     onClose={() => setCameraOpen(false)}
@@ -261,7 +297,7 @@ export const ReportEvidenceEditor = forwardRef<
             ))}
             <div className="grid gap-4 md:grid-cols-2">
                 {photos.fields.map((photo, index) => (
-                    <Card key={photo.fieldKey}>
+                    <Card key={photo.fieldKey} id={`evidence-${photo.id}`}>
                         <CardHeader>
                             <CardTitle>Photo {index + 1}</CardTitle>
                         </CardHeader>

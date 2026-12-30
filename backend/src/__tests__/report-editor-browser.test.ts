@@ -1,3 +1,4 @@
+import { exteriorParts } from '../domain/reporting/exterior-template';
 import { afterAll, beforeAll, describe, it, expect } from '@jest/globals';
 import { createServer, Server } from 'http';
 import { existsSync } from 'fs';
@@ -206,6 +207,105 @@ browserTests('built report editor with stubbed API', () => {
         expect(errors).toEqual([]);
         await page.close();
     }, 30_000);
+
+    it('edits exterior panels by touch and keyboard and persists photo links', async () => {
+        const { page, writes, errors } = await openEditor();
+        page.setDefaultTimeout(6000);
+        await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        const diagram = '#exterior-condition';
+        const door = '[data-panel="front-left-door"]';
+        const row = '[data-recorded-panel="front-left-door"]';
+        await page.waitForSelector(door);
+        await page.$eval(diagram, (node) =>
+            node.scrollIntoView({ block: 'start', behavior: 'instant' }),
+        );
+        const targets = await page.$eval(
+            '#exterior-condition svg',
+            (svg, parts) => {
+                const matrix = (svg as SVGSVGElement).getScreenCTM()!;
+                return parts.map(({ x, y }) => {
+                    const p = new DOMPoint(x, y).matrixTransform(matrix);
+                    return document.elementFromPoint(p.x, p.y)?.getAttribute('data-panel');
+                });
+            },
+            exteriorParts,
+        );
+        expect(targets).toEqual(exteriorParts.map((part) => part.id));
+        expect(
+            await page.$eval(diagram, (card) => card.getBoundingClientRect().right <= innerWidth),
+        ).toBe(true);
+        expect(await page.$$eval('[data-panel]', (nodes) => nodes.length)).toBe(13);
+        await page.tap(door);
+        await page.waitForSelector('[role="dialog"] input[value="damaged"]');
+        expect(await page.$eval('[role="dialog"]', (node) => node.textContent)).toContain(
+            'Front-left door',
+        );
+        await page.locator('[role="dialog"] input[value="damaged"]').click();
+        await click(page, 'Dent');
+        await page.type('[role="dialog"] textarea', 'Crease near handle');
+        await page.click('[role="dialog"] input[type="checkbox"]');
+        await click(page, 'Save panel');
+        await page.waitForSelector(row);
+        await page.waitForSelector('[role="dialog"]', { hidden: true });
+        expect(await page.$eval(row, (node) => node.textContent)).toContain('Crease near handle');
+        await page.$eval(door, (node) => (node as SVGElement).focus());
+        await page.keyboard.press('Enter');
+        await page.waitForSelector('[role="dialog"] textarea');
+        await page.type('[role="dialog"] textarea', ' discarded');
+        await click(page, 'Cancel');
+        expect(await page.$eval(row, (node) => node.textContent)).not.toContain('discarded');
+        await page.locator('[aria-label="Take photo for Front-left door"]').click();
+        await click(page, 'Capture photo');
+        await click(page, 'Use photo');
+        await page.waitForFunction(() =>
+            document.querySelector('[data-recorded-panel]')?.textContent?.includes('Photo 2'),
+        );
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        const { content } = writes[0].reportData;
+        expect(content).toMatchObject({
+            exterior: {
+                template: 'exterior-v1',
+                marks: [
+                    {
+                        part: 'front-left-door',
+                        condition: 'damaged',
+                        issues: ['Dent'],
+                        note: 'Crease near handle',
+                        photoIds: ['photo', content.photos[1].id],
+                    },
+                ],
+            },
+        });
+        expect(content.sections[0].findings[0].photoIds).toEqual(['photo']);
+        await page.reload();
+        await page.waitForSelector(row);
+        await click(page, 'Review report');
+        await page.waitForFunction(() => document.body.textContent?.includes('1. Front-left door'));
+        expect(await page.$$('[data-panel="front-left-door"]')).toHaveLength(2);
+        await click(page, 'Continue editing');
+        await click(page, 'Remove photo');
+        await page.waitForFunction(
+            () => document.querySelectorAll('[data-recorded-panel] a').length === 1,
+        );
+        await page.select('[aria-label="Choose an exterior panel"]', 'front-left-door');
+        await click(page, 'Scratch');
+        await click(page, 'Save panel');
+        await page.waitForFunction(() =>
+            document.querySelector('[data-recorded-panel]')?.textContent?.includes('Scratch'),
+        );
+        await page.select('[aria-label="Choose an exterior panel"]', 'front-left-door');
+        await click(page, 'Clear panel');
+        await page.waitForSelector(row, { hidden: true });
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        expect(writes[1].reportData.content).toMatchObject({
+            exterior: { marks: [] },
+            photos: [{ id: content.photos[1].id }],
+        });
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 30000);
 
     it('draws visible marks, undoes them and preserves the original on save', async () => {
         const { page, writes, errors } = await openEditor();

@@ -1,3 +1,4 @@
+import { ExteriorEditor } from '@/components/inspector/ExteriorEditor';
 import { ReportCorrection } from '@/components/inspector/ReportCorrection';
 import { ReportHistory } from '@/components/reports/ReportHistory';
 import { ReportDocument } from '@/components/reports/ReportDocument';
@@ -48,7 +49,9 @@ export default function InspectionReportPage() {
     const [composing, setComposing] = useState(false);
     const [newerEdits, setNewerEdits] = useState(false);
     const editSequence = useRef(0);
-    const [pendingUploads, setPendingUploads] = useState(false);
+    const [uploadsPending, setPendingUploads] = useState(false);
+    const [panelOpen, setPanelOpen] = useState(false);
+    const pendingWork = uploadsPending || panelOpen;
     const [saveState, setSaveState] = useState('Not saved');
     const [issues, setIssues] = useState<ReportIssue[]>([]);
     const [conflict, setConflict] = useState(false);
@@ -70,6 +73,7 @@ export default function InspectionReportPage() {
         setLoadError('');
         setNewerEdits(false);
         setPendingUploads(false);
+        setPanelOpen(false);
         setSaveState('Not saved');
         setConflict(false);
         setReviewing(false);
@@ -113,26 +117,27 @@ export default function InspectionReportPage() {
         const subscription = form.watch((_, info) => {
             if (!info.name) return;
             editSequence.current++;
+            setReviewing(false);
             storeRecovery();
         });
         return () => subscription.unsubscribe();
     }, [form, storeRecovery]);
     useEffect(() => {
         const warn = (event: BeforeUnloadEvent) => {
-            if (dirty || pendingUploads) {
+            if (dirty || pendingWork) {
                 event.preventDefault();
                 event.returnValue = '';
             }
         };
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
-    }, [dirty, pendingUploads]);
+    }, [dirty, pendingWork]);
     const save = useCallback(
         async (values: ReportFormValues, draft: boolean, automatic = false) => {
             if (
                 savingRef.current ||
                 conflict ||
-                pendingUploads ||
+                pendingWork ||
                 inspection?.report?.status === 'completed'
             )
                 return;
@@ -188,7 +193,7 @@ export default function InspectionReportPage() {
         },
         [
             conflict,
-            pendingUploads,
+            pendingWork,
             inspection?.report?.status,
             id,
             form,
@@ -198,7 +203,7 @@ export default function InspectionReportPage() {
         ],
     );
     useEffect(() => {
-        if (!dirty || loading || saving || pendingUploads || conflict || composing) return;
+        if (!dirty || loading || saving || pendingWork || conflict || composing) return;
         let timer: number;
         const schedule = () => {
             window.clearTimeout(timer);
@@ -214,7 +219,7 @@ export default function InspectionReportPage() {
             subscription.unsubscribe();
             window.clearTimeout(timer);
         };
-    }, [dirty, loading, saving, pendingUploads, conflict, composing, form, save]);
+    }, [dirty, loading, saving, pendingWork, conflict, composing, form, save]);
     function review(values: ReportFormValues) {
         const missing = completionIssues(values);
         setIssues(missing);
@@ -278,7 +283,7 @@ export default function InspectionReportPage() {
                 variant="ghost"
                 onClick={() => {
                     if (
-                        (!dirty && !pendingUploads) ||
+                        (!dirty && !pendingWork) ||
                         window.confirm('Leave this report? Unsaved changes may be lost.')
                     )
                         navigate('/inspector/dashboard/inspection');
@@ -309,7 +314,7 @@ export default function InspectionReportPage() {
                     <Button
                         variant="outline"
                         onClick={recover}
-                        disabled={readOnly || saving || pendingUploads || conflict}
+                        disabled={readOnly || saving || pendingWork || conflict}
                     >
                         Restore local draft
                     </Button>
@@ -334,7 +339,7 @@ export default function InspectionReportPage() {
                 >
                     <fieldset
                         disabled={readOnly || saveMode === 'manual' || conflict}
-                        className="flex flex-col gap-6"
+                        className="flex min-w-0 flex-col gap-6"
                     >
                         <Card>
                             <CardHeader>
@@ -363,6 +368,14 @@ export default function InspectionReportPage() {
                                 />
                             </CardContent>
                         </Card>
+                        <ExteriorEditor
+                            disabled={readOnly || saving || conflict}
+                            pending={uploadsPending}
+                            onEditing={setPanelOpen}
+                            onPhoto={(part, mode) =>
+                                evidence.current?.open({ kind: 'exterior', part }, mode)
+                            }
+                        />
                         <ReportEvidenceEditor
                             ref={evidence}
                             suggestedPhotos={inspection.reportChecklist?.suggestedPhotos}
@@ -373,7 +386,7 @@ export default function InspectionReportPage() {
                                 key={section.fieldKey}
                                 index={index}
                                 onPhotoAction={(findingId, mode) =>
-                                    evidence.current?.open(findingId, mode)
+                                    evidence.current?.open({ kind: 'finding', id: findingId }, mode)
                                 }
                                 requiredIds={inspection.reportChecklist?.sections.flatMap(
                                     (section) =>
@@ -463,7 +476,7 @@ export default function InspectionReportPage() {
                             <CardFooter className="flex gap-3">
                                 <Button
                                     type="button"
-                                    disabled={saving || pendingUploads || conflict}
+                                    disabled={saving || pendingWork || conflict}
                                     onClick={() =>
                                         void form.handleSubmit((values) => {
                                             const missing = completionIssues(values);
@@ -490,7 +503,7 @@ export default function InspectionReportPage() {
                         <Button
                             type="button"
                             variant="outline"
-                            disabled={readOnly || saving || pendingUploads || conflict}
+                            disabled={readOnly || saving || pendingWork || conflict}
                             onClick={() =>
                                 void form.handleSubmit(
                                     (values) => save(values, true),
@@ -508,7 +521,7 @@ export default function InspectionReportPage() {
                         </Button>
                         <Button
                             type="submit"
-                            disabled={readOnly || saving || pendingUploads || conflict}
+                            disabled={readOnly || saving || pendingWork || conflict}
                         >
                             Review report
                         </Button>
