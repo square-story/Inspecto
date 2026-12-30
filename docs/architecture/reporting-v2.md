@@ -88,12 +88,12 @@ Numbers are a presentation detail. Filter the template's ordered part list to th
 - Draft reads remain inspector-only. Customers see the last published snapshot while a correction is in progress. Historical rows and PDFs must retain the original panel data. The editor must never mutate an existing published object in place.
 - Deploy the accepting API before enabling the updated editor. An older strict API rejects new fields. For rollback, keep a reader and writer that preserve existing marks, restrict writes if necessary and retain the published assets. No new routes, database collections or environment variables are required.
 
-## Subsequent work
+## Delivery stages
 
 | Stage | Deliverable | Acceptance boundary |
 | --- | --- | --- |
 | 1 · Exterior | Three views, 13 selectable parts, issue chips, notes, evidence, persistence and delivery | A changed panel survives reload, review, publication and correction. Clearing it preserves the original revision. |
-| 2 · Guided workspace | Section jump bar, checked counts, next incomplete check and missing evidence list | Derive denominators from each booking snapshot. The proposed nine-section list has 43 named checks. Avoid hardcoding a package size. |
+| 2 · Guided workspace | Build on the section jump bar with checked counts, next incomplete check and missing evidence list | Derive denominators from each booking snapshot. The proposed nine-section list has 43 named checks. Avoid hardcoding a package size. |
 | 3 · More diagrams | Tyres, engine and cabin, then lights, transmission, brakes and underbody | Each template has its own vocabulary and tests. Tyre position and measured values retain units. Road testing can use a driving assessment when a schematic adds little. |
 | 4 · Assessment and delivery | Priority rules, evidence policies with exception reasons, executive summary and in-app document pages | Explain suggested outcomes, require inspector confirmation and keep critical exceptions visible. Verify the stored PDF before claiming availability. |
 | 5 · Sharing | Revocable report links, redacted buyer view, WhatsApp summary and QR verification | Resolve only authorized published content. A stable link can resolve to the latest published revision while historical files stay immutable. Test on real Android and iOS devices, including WhatsApp's in-app browser. |
@@ -105,6 +105,8 @@ Numbers are a presentation detail. Filter the template's ordered part list to th
 - Exercise phone-width layout, keyboard panel selection, cancel, edit, clear, photo linking and removal in the built editor. Verify published documents use the same numbers as the editor.
 - Generate a real A4 PDF with marked panels, long text and missing media. Check escaping, legend, labels, photo references and absence of duplicated general evidence.
 - Before a field rollout, check physical touch targets, sunlight readability, camera permissions and live cloud uploads. Browser emulation cannot establish real-device readiness.
+
+## Implementation record
 
 ### Step 1 · Storage and contract
 
@@ -121,3 +123,11 @@ The template supplies ordered paths, fixed trim details, colours and marker cent
 ### Step 4 · Navigation
 
 The editor jump bar follows the live section titles with separate links for Exterior map and Photos. Each linked photo number returns to its editable evidence card. In review, the customer view and history, selecting a recorded panel navigates to its numbered row. Each report supplies its own anchor prefix so a previous revision cannot redirect a reader to the current report's notes.
+
+### Step 5 · Verification
+
+The clean export of application commit `d4e6896` passed all 68 tests across 10 suites with no skips. Both TypeScript checks, the Vite production build, lint on all changed TypeScript files and whitespace checks passed. The build retained the existing bundle-size and Browserslist age warnings.
+
+The [editor regression test](../../backend/src/__tests__/report-editor-browser.test.ts) used a 390 × 844 touch viewport. It verified all 13 marker centres against their actual SVG targets, opened the front-left door, set damage and an issue, selected an existing photo, cancelled a subsequent edit, captured a simulated camera frame and saved. It reloaded the draft, followed the review link, removed a photo, edited the issue list and cleared the mark while retaining evidence. Browser requests were stubbed. Separate tests used a temporary MongoDB replica set and generated a real multi-page PDF in Chromium.
+
+For a field check, repeat that workflow on a physical phone against a test booking. Confirm the uploaded close-up opens from the panel, the PDF shows the correct number and colour, and the customer can still see the previous version during a correction. Physical-device and live Cloudinary checks are outstanding.
