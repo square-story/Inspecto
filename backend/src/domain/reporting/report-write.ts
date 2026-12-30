@@ -49,7 +49,22 @@ export function prepareReportWrite(
     }
     const formatVersion =
         data.content || data.formatVersion === 2 || existing?.formatVersion === 2 ? 2 : 1;
-    const content = data.content ?? existing?.content;
+    // Older editors omit the diagram when replacing content. Do not silently drop marks
+    // or preserve dangling links if they deleted a panel photo.
+    let content = data.content ?? existing?.content;
+    if (data.content && !data.content.exterior && existing?.content?.exterior?.marks.length) {
+        const preserved = reportContentSchema.safeParse({
+            ...data.content,
+            exterior: existing.content.exterior,
+        });
+        if (!preserved.success)
+            throw new ServiceError(
+                'Reload the updated editor to preserve exterior evidence',
+                'reportData.content.exterior',
+                409,
+            );
+        content = preserved.data;
+    }
     if (formatVersion === 2 && !content) {
         throw new ServiceError('Format 2 requires content', 'reportData.content');
     }

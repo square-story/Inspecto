@@ -1,3 +1,9 @@
+import {
+    exteriorConditions,
+    exteriorIssues,
+    exteriorParts,
+    type ExteriorPart,
+} from './exterior-template';
 import { defaultChecklist } from './report-checklist';
 import { z } from 'zod';
 import type { Inspection } from './types';
@@ -68,6 +74,24 @@ export const reportFormSchema = z.object({
     additionalNotes: z.string().max(10000).optional(),
     recommendations: z.string().max(10000).optional(),
     content: z.object({
+        exterior: z
+            .object({
+                template: z.literal('exterior-v1'),
+                marks: z
+                    .array(
+                        z.object({
+                            part: z.custom<ExteriorPart>((value) =>
+                                exteriorParts.some((part) => part.id === value),
+                            ),
+                            condition: z.enum(exteriorConditions),
+                            issues: z.array(z.enum(exteriorIssues)).max(exteriorIssues.length),
+                            note: z.string().trim().max(2000).optional(),
+                            photoIds: z.array(identifier).max(100),
+                        }),
+                    )
+                    .max(exteriorParts.length),
+            })
+            .optional(),
         sections: z
             .array(
                 z.object({

@@ -104,6 +104,32 @@ integration('report MongoDB transactions (isolated local replica set)', () => {
             report: { status: 'draft', version: 0, ...report },
         });
     }
+    it('persists exterior evidence and preserves it in the published copy and archive', async () => {
+        const inspection = await fixture();
+        const id = String(inspection._id);
+        const actor = String(inspection.inspector);
+        const content: NonNullable<IInspectionReport['content']> = {
+            sections: [],
+            photos: [{ id: 'detail', publicId: 'test/photo' }],
+            exterior: {
+                template: 'exterior-v1',
+                marks: [{ part: 'bonnet', condition: 'damaged', issues: ['Dent'], photoIds: ['detail'] }],
+            },
+        };
+        await inspections.saveReport(id, actor, 0, {
+            version: 0, formatVersion: 2, status: ReportStatus.DRAFT, content,
+        });
+        expect((await inspectionModel.findById(id))?.report?.content).toEqual(content);
+        await inspectionModel.updateOne({ _id: id }, { status: 'completed', 'report.status': 'completed' });
+        const edited = await inspections.beginReportRevision(id, actor, 1, 'Clear panel');
+        await inspections.saveReport(id, actor, 2, {
+            ...edited!.report!, content: { ...content, exterior: { template: 'exterior-v1', marks: [] } },
+        });
+        const current = await inspectionModel.findById(id);
+        expect(current?.report?.content?.exterior?.marks).toEqual([]);
+        expect(current?.publishedReport?.content).toEqual(content);
+        expect((await inspections.listReportRevisions(id))[0].report.content).toEqual(content);
+    });
     it('allows exactly one competing save for a revision', async () => {
         const inspection = await fixture();
         const report: IInspectionReport = {
