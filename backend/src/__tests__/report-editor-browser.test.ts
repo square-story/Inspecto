@@ -1,3 +1,4 @@
+import { standardChecklist } from '../domain/reporting/standard-checklist';
 import { cabinParts } from '../domain/reporting/cabin-template';
 import { engineParts, engineIssues } from '../domain/reporting/engine-template';
 import { tyreParts } from '../domain/reporting/tyres-template';
@@ -161,7 +162,18 @@ browserTests('built report editor with stubbed API', () => {
                         await hold.video.pending;
                         data = { id: '621dda3e-30cd-4cd8-b185-01b3b3bea511' };
                     } else data = { url: hold.video.url };
-                } else if (url.includes('/inspections/')) data = { inspection };
+                } else if (url.includes('/report-revisions'))
+                    data = {
+                        revisions: [
+                            {
+                                version: 2,
+                                report: { ...report, version: 2 },
+                                createdAt: '2026-01-02',
+                                reason: 'Update',
+                            },
+                        ],
+                    };
+                else if (url.includes('/inspections/')) data = { inspection };
                 else if (url.includes('/signed-url'))
                     data = {
                         signedUrl:
@@ -187,7 +199,7 @@ browserTests('built report editor with stubbed API', () => {
             waitUntil: 'networkidle0',
         });
         await page.waitForSelector('input[id="mileage"]');
-        return { page, writes, errors };
+        return { page, writes, errors, inspection };
     }
 
     async function click(page: Page, label: string) {
@@ -812,6 +824,105 @@ browserTests('built report editor with stubbed API', () => {
                 buttons.some((b) => b.disabled && b.textContent === 'Review report'),
             ),
         ).toBe(true);
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 30000);
+
+    it('opens the customer checklist, gallery, repair priorities and archived cabin links at phone width', async () => {
+        const { page, errors, inspection } = await openEditor();
+        page.setDefaultTimeout(6500);
+        const standard = standardChecklist();
+        const sections = standard.sections.map((group) => ({
+            id: group.id,
+            title: group.title,
+            findings: group.items.map((item) => ({
+                id: item.id,
+                title: item.title,
+                outcome: 'assessed',
+                condition: 'good',
+                measurements: [],
+                photoIds: [],
+            })),
+        }));
+        Object.assign(sections[5].findings[0], {
+            condition: 'poor',
+            severity: 'urgent',
+            observation: 'Soft pedal',
+            recommendedAction: 'Check brakes',
+        });
+        Object.assign(sections[7].findings[1], { condition: 'fair' });
+        Object.assign(sections[8].findings[0], {
+            condition: undefined,
+            outcome: 'not_inspected',
+            reason: 'Road unavailable',
+        });
+        Object.assign(sections[8].findings[1], { condition: undefined, outcome: 'not_applicable' });
+        Object.assign(inspection.report, {
+            status: 'completed',
+            version: 3,
+            passedInspection: false,
+            reportPdfUrl: 'test.pdf',
+            submittedAt: '2026-02-03',
+            recommendations: 'Review the brake finding before use.',
+        });
+        Object.assign(inspection.vehicle, {
+            year: 2021,
+            make: 'Example',
+            vehicleModel: 'Sedan',
+            registrationNumber: 'TEST-311',
+        });
+        Object.assign(inspection.report.content, {
+            sections,
+            cabin: {
+                template: 'cabin-v1',
+                marks: [
+                    {
+                        part: 'driver-seat',
+                        condition: 'attention',
+                        issues: ['Torn'],
+                        photoIds: ['photo'],
+                        note: 'Outer edge',
+                    },
+                ],
+            },
+            photos: [
+                { id: 'photo', publicId: 'test/seat', caption: 'Driver seat' },
+                { id: 'extra', publicId: 'test/extra', caption: 'Side trim' },
+            ],
+            videos: [{ id: '621dda3e-30cd-4cd8-b185-01b3b3bea511', caption: 'Cold start' }],
+        });
+        await page.evaluateOnNewDocument(() => localStorage.setItem('role', 'user'));
+        await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        await page.goto(`${origin}/user/dashboard/report/${inspection._id}`, {
+            waitUntil: 'networkidle0',
+        });
+        await page.waitForSelector('#report-3-overview');
+        expect(
+            await page.$eval('[aria-label="Inspection summary"]', (node) => node.textContent),
+        ).toContain('43/45');
+        expect(await page.$$('[href^="#report-3-section-"]')).toHaveLength(9);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+            true,
+        );
+        await click(page, '2 photos');
+        await click(page, 'Next photo');
+        expect(await page.$eval('[role="dialog"]', (node) => node.textContent)).toContain(
+            'Side trim',
+        );
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('[role="dialog"]', { hidden: true });
+        await page.tap('a[href="#report-3-actions"]');
+        await page.waitForFunction(() =>
+            document.querySelector(':target')?.textContent?.includes('Check brakes'),
+        );
+        await page.tap('a[href="#report-3-section-section-interior"]');
+        await page.waitForFunction(() =>
+            document.querySelector(':target')?.textContent?.includes('Seats and seatbelts'),
+        );
+        await click(page, 'View revision 2');
+        await page.waitForSelector('#archive-2-overview');
+        await page.tap('a[href="#archive-2-area-driver-seat"] [data-part="driver-seat"]');
+        await page.waitForFunction(() => window.location.hash === '#archive-2-area-driver-seat');
         expect(errors).toEqual([]);
         await page.close();
     }, 30000);

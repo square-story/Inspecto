@@ -1,3 +1,4 @@
+import { ReportOverview } from './ReportOverview';
 import { ReportVideo } from './ReportVideo';
 import { VehicleDiagram } from './VehicleDiagram';
 import { reportDiagrams } from '@/features/inspection/diagram-template';
@@ -29,7 +30,7 @@ export function ReportDocument({
             (a, b) =>
                 (a.severity ? priority[a.severity] : 3) - (b.severity ? priority[b.severity] : 3),
         );
-    const limitations = findings.filter((finding) => finding.outcome !== 'assessed');
+    const limitations = findings.filter((finding) => finding.outcome === 'not_inspected');
     const linked = new Set(findings.flatMap((finding) => finding.photoIds));
     const diagrams = reportDiagrams(content);
     for (const { rows } of diagrams) {
@@ -57,70 +58,15 @@ export function ReportDocument({
         ) : null;
     };
     return (
-        <div className="flex flex-col gap-6">
-            <Card>
-                <CardHeader>
-                    <CardTitle>Inspection summary</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3">
-                    <p>
-                        Inspector outcome:{' '}
-                        <strong>
-                            {report.passedInspection === undefined
-                                ? 'Not recorded'
-                                : report.passedInspection
-                                  ? 'Passed'
-                                  : 'Failed'}
-                        </strong>
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                        <Badge variant="outline">{findings.length} findings</Badge>
-                        <Badge
-                            variant={
-                                findings.some((item) => item.severity === 'urgent')
-                                    ? 'destructive'
-                                    : 'secondary'
-                            }
-                        >
-                            {findings.filter((item) => item.severity === 'urgent').length} urgent
-                        </Badge>
-                        <Badge variant="outline">{limitations.length} limitations</Badge>
-                        <Badge variant="outline">{content.photos.length} photos</Badge>
-                    </div>
-                    <dl className="grid grid-cols-2 gap-2">
-                        <dt>Odometer</dt>
-                        <dd>{report.mileage || 'Not recorded'} miles</dd>
-                        <dt>Fuel level</dt>
-                        <dd>{report.fuelLevel ? label(report.fuelLevel) : 'Not recorded'}</dd>
-                        <dt>Revision</dt>
-                        <dd>{report.version}</dd>
-                        <dt>Submitted</dt>
-                        <dd>
-                            {report.submittedAt
-                                ? new Date(report.submittedAt).toLocaleString()
-                                : 'Draft'}
-                        </dd>
-                    </dl>
-                    {report.recommendations && (
-                        <div>
-                            <h3>Overall recommendations</h3>
-                            <p className="whitespace-pre-wrap break-words">
-                                {report.recommendations}
-                            </p>
-                        </div>
-                    )}
-                    {report.additionalNotes && (
-                        <div>
-                            <h3>General notes and limitations</h3>
-                            <p className="whitespace-pre-wrap break-words">
-                                {report.additionalNotes}
-                            </p>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+        <div className="flex min-w-0 flex-col gap-6 break-words">
+            <ReportOverview
+                report={report}
+                content={content}
+                diagrams={diagrams}
+                idPrefix={idPrefix}
+            />
             {limitations.length > 0 && (
-                <Card>
+                <Card className="scroll-mt-4" id={`${idPrefix}limitations`}>
                     <CardHeader>
                         <CardTitle>Inspection limitations</CardTitle>
                     </CardHeader>
@@ -128,7 +74,10 @@ export function ReportDocument({
                         <ul className="flex list-disc flex-col gap-2 pl-5">
                             {limitations.map((item) => (
                                 <li key={item.id}>
-                                    <a href={`#${idPrefix}finding-${item.id}`}>
+                                    <a
+                                        className="font-semibold underline underline-offset-4"
+                                        href={`#${idPrefix}finding-${item.id}`}
+                                    >
                                         {item.sectionTitle} / {item.title}
                                     </a>
                                     : {label(item.outcome)}
@@ -140,7 +89,7 @@ export function ReportDocument({
                 </Card>
             )}
             {actions.length > 0 && (
-                <Card>
+                <Card className="scroll-mt-4" id={`${idPrefix}actions`}>
                     <CardHeader>
                         <CardTitle>Recommended actions</CardTitle>
                     </CardHeader>
@@ -148,7 +97,10 @@ export function ReportDocument({
                         <ol className="flex list-decimal flex-col gap-3 pl-5">
                             {actions.map((item) => (
                                 <li key={item.id}>
-                                    <a href={`#${idPrefix}finding-${item.id}`}>
+                                    <a
+                                        className="font-semibold underline underline-offset-4"
+                                        href={`#${idPrefix}finding-${item.id}`}
+                                    >
                                         {item.sectionTitle} / {item.title}
                                     </a>{' '}
                                     · {item.severity ? label(item.severity) : 'Action recorded'}
@@ -174,9 +126,21 @@ export function ReportDocument({
                 </Card>
             )}
             {diagrams.map((scene) => (
-                <Card key={scene.template.kind}>
+                <Card
+                    key={scene.template.kind}
+                    className="scroll-mt-4"
+                    id={`${idPrefix}diagram-${scene.template.kind}`}
+                >
                     <CardHeader>
-                        <CardTitle>{scene.template.title}</CardTitle>
+                        <CardTitle className="flex flex-wrap items-center justify-between gap-3">
+                            {scene.template.title}
+                            <a
+                                href={`#${idPrefix}overview`}
+                                className="text-xs font-medium text-muted-foreground underline"
+                            >
+                                Back to overview
+                            </a>
+                        </CardTitle>
                         {'description' in scene.template && (
                             <p className="text-sm text-muted-foreground">
                                 {scene.template.description}
@@ -201,7 +165,13 @@ export function ReportDocument({
                                     <h3 className="font-semibold">
                                         {part.number}. {part.label}
                                     </h3>
-                                    <p>{[part.condition, ...mark.issues].join(' · ')}</p>
+                                    <p className="flex items-center gap-2 text-sm">
+                                        <span
+                                            className="size-3 shrink-0 rounded-full border border-black/10"
+                                            style={{ background: part.fill }}
+                                        />
+                                        {[part.condition, ...mark.issues].join(' · ')}
+                                    </p>
                                     {readings && (
                                         <p className="font-medium tabular-nums">{readings}</p>
                                     )}
@@ -240,32 +210,44 @@ export function ReportDocument({
                     </CardContent>
                 </Card>
             )}
-            <nav aria-label="Report sections" className="flex flex-wrap gap-4">
-                {content.sections.map((section) => (
-                    <a
-                        key={section.id}
-                        href={`#${idPrefix}section-${section.id}`}
-                        className="underline"
-                    >
-                        {section.title}
-                    </a>
-                ))}
-            </nav>
+
             {content.sections.map((section) => (
                 <section
                     key={section.id}
                     id={`${idPrefix}section-${section.id}`}
                     className="flex scroll-mt-4 flex-col gap-4"
                 >
-                    <h2>{section.title}</h2>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-2">
+                        <h2 className="text-lg font-semibold">{section.title}</h2>
+                        <a
+                            href={`#${idPrefix}overview`}
+                            className="text-xs font-medium text-muted-foreground underline"
+                        >
+                            Back to overview
+                        </a>
+                    </div>
                     {section.findings.map((finding) => (
-                        <Card key={finding.id} id={`${idPrefix}finding-${finding.id}`}>
-                            <CardHeader>
-                                <CardTitle>{finding.title}</CardTitle>
+                        <Card
+                            key={finding.id}
+                            id={`${idPrefix}finding-${finding.id}`}
+                            className="scroll-mt-4 shadow-none target:ring-2 target:ring-blue-500"
+                        >
+                            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4">
+                                <CardTitle className="min-w-0 leading-tight">
+                                    {finding.title}
+                                </CardTitle>
                                 <div className="flex flex-wrap gap-2">
-                                    <Badge variant="outline">{label(finding.outcome)}</Badge>
+                                    {finding.outcome !== 'assessed' && (
+                                        <Badge variant="outline" className="capitalize">
+                                            {label(finding.outcome)}
+                                        </Badge>
+                                    )}
                                     {finding.condition && (
-                                        <Badge variant="secondary">{finding.condition}</Badge>
+                                        <Badge
+                                            className={`capitalize ${finding.condition === 'poor' ? 'bg-rose-100 text-rose-900' : finding.condition === 'fair' ? 'bg-amber-100 text-amber-900' : 'bg-teal-100 text-teal-900'}`}
+                                        >
+                                            {finding.condition}
+                                        </Badge>
                                     )}
                                     {finding.severity && (
                                         <Badge
@@ -280,42 +262,51 @@ export function ReportDocument({
                                     )}
                                 </div>
                             </CardHeader>
-                            <CardContent className="flex flex-col gap-3">
-                                {finding.location && <p>Location: {finding.location}</p>}
-                                {finding.reason && (
-                                    <p className="whitespace-pre-wrap break-words">
-                                        Reason: {finding.reason}
-                                    </p>
-                                )}
-                                {finding.observation && (
-                                    <p className="whitespace-pre-wrap break-words">
-                                        Observation: {finding.observation}
-                                    </p>
-                                )}
-                                {finding.recommendedAction && (
-                                    <p className="whitespace-pre-wrap break-words">
-                                        Recommended action: {finding.recommendedAction}
-                                    </p>
-                                )}
-                                {finding.measurements.length > 0 && (
-                                    <dl className="grid grid-cols-2 gap-2">
-                                        {finding.measurements.map((item) => (
-                                            <div key={item.id}>
-                                                <dt>
-                                                    {item.label}
-                                                    {item.location ? ` (${item.location})` : ''}
-                                                </dt>
-                                                <dd>
-                                                    {item.value} {item.unit}
-                                                </dd>
-                                            </div>
-                                        ))}
-                                    </dl>
-                                )}
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    {finding.photoIds.map(photo)}
-                                </div>
-                            </CardContent>
+                            {(finding.location ||
+                                finding.reason ||
+                                finding.observation ||
+                                finding.recommendedAction ||
+                                finding.measurements.length > 0 ||
+                                finding.photoIds.length > 0) && (
+                                <CardContent className="flex flex-col gap-3 px-4 pb-4 text-sm">
+                                    {finding.location && <p>Location: {finding.location}</p>}
+                                    {finding.reason && (
+                                        <p className="whitespace-pre-wrap break-words">
+                                            Reason: {finding.reason}
+                                        </p>
+                                    )}
+                                    {finding.observation && (
+                                        <p className="whitespace-pre-wrap break-words">
+                                            Observation: {finding.observation}
+                                        </p>
+                                    )}
+                                    {finding.recommendedAction && (
+                                        <p className="whitespace-pre-wrap break-words">
+                                            Recommended action: {finding.recommendedAction}
+                                        </p>
+                                    )}
+                                    {finding.measurements.length > 0 && (
+                                        <dl className="grid grid-cols-2 gap-2">
+                                            {finding.measurements.map((item) => (
+                                                <div key={item.id}>
+                                                    <dt>
+                                                        {item.label}
+                                                        {item.location ? ` (${item.location})` : ''}
+                                                    </dt>
+                                                    <dd>
+                                                        {item.value} {item.unit}
+                                                    </dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                    )}
+                                    {finding.photoIds.length > 0 && (
+                                        <div className="grid gap-4 sm:grid-cols-2">
+                                            {finding.photoIds.map(photo)}
+                                        </div>
+                                    )}
+                                </CardContent>
+                            )}
                         </Card>
                     ))}
                 </section>

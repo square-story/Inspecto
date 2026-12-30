@@ -16,13 +16,13 @@ const UserRoutes = () => (
         <Route path="login" element={<PublicRoute><LoginPage /></PublicRoute>} />
         <Route path="register" element={<PublicRoute><UserRegister /></PublicRoute>} />
         <Route path="verify-otp" element={<PublicRoute><UserInputOTP /></PublicRoute>} />
+        <Route path="dashboard/report/:id" element={<ProtectedRoute role="user"><UserReportPage /></ProtectedRoute>} />
         <Route path="dashboard/*" element={<ProtectedRoute role="user"><UserDashboard /></ProtectedRoute>} >
             <Route path="" element={<UserDashboardView />} />
             <Route path="settings" element={<SettingsProfile />} />
             <Route path="vehicles" element={<VehicleManagement />} />
             <Route path="inspection" element={<InspectionManagement />} />
             <Route path="history" element={<PaymentHistory />} />
-            <Route path="report/:id" element={<UserReportPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

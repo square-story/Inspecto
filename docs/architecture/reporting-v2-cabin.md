@@ -59,3 +59,9 @@ The player requests `GET /inspections/:inspectionId/report-videos/:clipId` on de
 ### Video capture and review
 
 [ReportVideoEditor](../../frontend/src/components/inspector/ReportVideoEditor.tsx) provides separate recording and attachment inputs. Recording requests the device camera through the mobile browser. Browser support determines the chooser. The existing photo camera and file input remain independent. [ReportVideo](../../frontend/src/components/reports/ReportVideo.tsx) retrieves the playback URL only on request, uses inline controls and offers a retry on failure. A phone-width regression created a silent WebM clip, held the upload pending, checked the navigation lock, saved its caption, reloaded the draft and verified advancing playback time. Transport and Cloudinary were simulated.
+
+### Customer report
+
+The existing dashboard report URL retains its user role guard and opens a dedicated vehicle report without the account settings sidebar. [ReportOverview](../../frontend/src/components/reports/ReportOverview.tsx) shows the inspector outcome, revision, checklist coverage and links to priority actions, inspection limits, video clips and a sequential photo gallery. Each checklist bar has one segment per finding. A condition determines its colour. The text gives assessed, fair and poor counts, and the full list includes each rating in words. Uninspected and inapplicable items have separate counts. Diagram marks are excluded from checklist totals.
+
+The 390 × 844 customer test exercised nine sections with 43 assessed checks, one documented limitation and one inapplicable item. It checked horizontal fit, switching photos, urgent actions, cabin checklist navigation and a link to the archived driver seat observation.
