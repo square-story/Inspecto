@@ -743,6 +743,33 @@ browserTests('built report editor with stubbed API', () => {
         await page.close();
     }, 30000);
 
+    it('links the inspector to each missing urgent field and clears outdated save feedback', async () => {
+        const { page, errors } = await openEditor();
+        page.setDefaultTimeout(6000);
+        await next(page, '#interior-cabin');
+        await next(page, '#edit-section-0');
+        await page.locator('[id$=".severity"]').click();
+        await page.locator('[role="option"] ::-p-text(Urgent)').click();
+        await page.waitForSelector('a[href="#step-issues"]');
+        const missing = () =>
+            page.$$eval('#step-issues a', (links) =>
+                links.map((link) => link.getAttribute('href')?.split('.').pop()),
+            );
+        expect(await missing()).toEqual(['observation', 'recommendedAction']);
+        expect(await page.evaluate(() => document.body.textContent)).toContain('Unsaved changes');
+        await page.locator('textarea[id$=".observation"]').fill('Pads worn');
+        expect(await missing()).toEqual(['recommendedAction']);
+        await page.locator('#step-issues a').click();
+        expect(await page.evaluate(() => document.activeElement?.id)).toMatch(
+            /\.recommendedAction$/,
+        );
+        await page.keyboard.type('Replace pads');
+        await page.waitForSelector('#step-issues', { hidden: true });
+        await next(page, '#passedInspection');
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 20000);
+
     it('keeps both photo actions during video capture, saves metadata and plays a real clip on review', async () => {
         let release!: () => void;
         const video = {

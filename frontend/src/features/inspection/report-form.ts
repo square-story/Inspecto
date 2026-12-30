@@ -57,15 +57,19 @@ export const findingSchema = z
                 path: ['reason'],
                 message: 'Explain why this item was not inspected',
             });
-        if (
-            finding.severity === 'urgent' &&
-            (!finding.observation?.trim() || !finding.recommendedAction?.trim())
-        )
-            context.addIssue({
-                code: 'custom',
-                path: ['recommendedAction'],
-                message: 'Urgent findings need an observation and action',
-            });
+        if (finding.severity === 'urgent') {
+            for (const field of ['observation', 'recommendedAction'] as const) {
+                if (!finding[field]?.trim())
+                    context.addIssue({
+                        code: 'custom',
+                        path: [field],
+                        message:
+                            field === 'observation'
+                                ? 'Add an observation'
+                                : 'Add a recommended action',
+                    });
+            }
+        }
     });
 export const reportFormSchema = z.object({
     formatVersion: z.literal(2),
@@ -262,14 +266,12 @@ export function completionIssues(values: ReportFormValues): ReportIssue[] {
                 add(`${finding.title}: choose a condition.`, `${path}.condition`);
             if (finding.outcome === 'not_inspected' && !finding.reason?.trim())
                 add(`${finding.title}: explain why it was not inspected.`, `${path}.reason`);
-            if (
-                finding.severity === 'urgent' &&
-                (!finding.observation?.trim() || !finding.recommendedAction?.trim())
-            )
-                add(
-                    `${finding.title}: urgent findings need an observation and action.`,
-                    `${path}.observation`,
-                );
+            if (finding.severity === 'urgent') {
+                if (!finding.observation?.trim())
+                    add(`${finding.title}: add an observation.`, `${path}.observation`);
+                if (!finding.recommendedAction?.trim())
+                    add(`${finding.title}: add a recommended action.`, `${path}.recommendedAction`);
+            }
         });
     });
     return issues;

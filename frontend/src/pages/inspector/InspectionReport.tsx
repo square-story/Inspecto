@@ -312,6 +312,7 @@ export default function InspectionReportPage() {
     const flow = reportSteps(live, inspection.reportChecklist);
     const { active, index, steps, completed } = flow;
     const blocked = readOnly || saving || pendingWork || conflict || composing;
+    const saveMessage = dirty && saveState.startsWith('Saved ') ? 'Unsaved changes' : saveState;
     const final = active.key === 'outcome';
     const moveToTop = () =>
         requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'start' }));
@@ -408,7 +409,7 @@ export default function InspectionReportPage() {
                 </CardHeader>
                 <CardContent>
                     <p role="status" aria-live="polite">
-                        {saveState}
+                        {saveMessage}
                     </p>
                     <p>
                         Record observations and link evidence to each finding. Drafts save after 15
@@ -555,8 +556,9 @@ export default function InspectionReportPage() {
                             </fieldset>
                             {active.issues.length > 0 && (
                                 <div
+                                    id="step-issues"
                                     role="status"
-                                    className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm"
+                                    className="scroll-mt-20 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm"
                                 >
                                     <h3 className="font-semibold">Complete before continuing</h3>
                                     <ul className="mt-2 list-disc space-y-1 pl-5">
@@ -588,10 +590,18 @@ export default function InspectionReportPage() {
                                 </div>
                             )}
                             <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-background py-3">
-                                <p role="status" className="basis-full text-xs">
+                                <p
+                                    role="status"
+                                    className="flex basis-full flex-wrap justify-between gap-1 text-xs"
+                                >
                                     {pendingWork
                                         ? 'Finish evidence or close the editor to continue'
-                                        : saveState}
+                                        : saveMessage}
+                                    {active.issues.length > 0 && !pendingWork && (
+                                        <a href="#step-issues" className="font-medium underline">
+                                            View missing fields ({active.issues.length})
+                                        </a>
+                                    )}
                                 </p>
                                 <Button
                                     type="button"
