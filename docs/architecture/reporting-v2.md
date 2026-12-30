@@ -1,6 +1,6 @@
 # Reporting V2 · Visual vehicle inspections
 
-The editor now includes **Exterior condition** and [**Tyres & Wheels**](reporting-v2-tyres.md). The second note covers tyre measurements, rim assessments, evidence handling and verification.
+The editor includes **Exterior condition**, [Tyres & Wheels](reporting-v2-tyres.md) and [Engine bay](reporting-v2-engine.md). Each diagram has its own assessment rules, evidence workflow and verification record.
 
 ## Scope and decisions
 
@@ -96,10 +96,11 @@ Numbers are a presentation detail. Filter the template's ordered part list to th
 | --- | --- | --- |
 | 1 · Exterior | Three views, 13 selectable parts, issue chips, notes, evidence, persistence and delivery | A changed panel survives reload, review, publication and correction. Clearing it preserves the original revision. |
 | 2 · [Tyres & Wheels](reporting-v2-tyres.md) | Four road tyres, spare and wheel rims with optional readings and evidence | Preserve blank and zero readings separately, share evidence across diagrams and print the correct units. |
-| 3 · Guided workspace | Build on the section jump bar with checked counts, next incomplete check and missing evidence list | Derive denominators from each booking snapshot. The proposed nine-section list has 43 named checks. Avoid hardcoding a package size. |
-| 4 · More diagrams | Engine and cabin, then lights, transmission, brakes and underbody | Each template has its own vocabulary and tests. Road testing can use a driving assessment when a schematic adds little. |
-| 5 · Assessment and delivery | Priority rules, evidence policies with exception reasons, executive summary and in-app document pages | Explain suggested outcomes, require inspector confirmation and keep critical exceptions visible. Verify the stored PDF before claiming availability. |
-| 6 · Sharing | Revocable report links, redacted buyer view, WhatsApp summary and QR verification | Resolve only authorized published content. A stable link can resolve to the latest published revision while historical files stay immutable. Test on real Android and iOS devices, including WhatsApp's in-app browser. |
+| 3 · [Engine bay](reporting-v2-engine.md) | Eleven components, fluid observations, leak evidence and numbered records | Preserve component identity through editing, publication, PDF delivery and correction. |
+| 4 · Guided workspace | Build on the section jump bar with checked counts, next incomplete check and missing evidence list | Derive denominators from each booking snapshot. The proposed nine-section list has 43 named checks. Avoid hardcoding a package size. |
+| 5 · More diagrams | Cabin, then lights, transmission, brakes and underbody | Each template has its own vocabulary and tests. Road testing can use a driving assessment when a schematic adds little. |
+| 6 · Assessment and delivery | Priority rules, evidence policies with exception reasons, executive summary and in-app document pages | Explain suggested outcomes, require inspector confirmation and keep critical exceptions visible. Verify the stored PDF before claiming availability. |
+| 7 · Sharing | Revocable report links, redacted buyer view, WhatsApp summary and QR verification | Resolve only authorized published content. A stable link can resolve to the latest published revision while historical files stay immutable. Test on real Android and iOS devices, including WhatsApp's in-app browser. |
 
 ## Verification checklist
 
@@ -125,7 +126,7 @@ The template supplies ordered paths, fixed trim details, colours and marker cent
 
 ### Step 4 · Navigation
 
-The editor jump bar follows the live section titles with separate links for Exterior map, Tyres & Wheels and Photos. Each linked photo number returns to its editable evidence card. In review, the customer view and history, selecting a recorded panel navigates to its numbered row. Each report supplies its own anchor prefix so a previous revision cannot redirect a reader to the current report's notes.
+The editor jump bar follows the live section titles with separate links for Exterior map, Tyres & Wheels, Engine bay and Photos. Each linked photo number returns to its editable evidence card. In review, the customer view and history, selecting a recorded panel navigates to its numbered row. Each report supplies its own anchor prefix so a previous revision cannot redirect a reader to the current report's notes.
 
 ### Step 5 · Verification
 
