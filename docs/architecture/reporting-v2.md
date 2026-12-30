@@ -112,7 +112,7 @@ Numbers are a presentation detail. Filter the template's ordered part list to th
 
 ### Step 1 · Storage and contract
 
-The canonical definition is [exterior-template.ts](../../backend/src/domain/reporting/exterior-template.ts). Run `backend/scripts/sync-exterior.sh` from the repository root after changing it. Both standalone build contexts then have the same module. The [contract tests](../../backend/src/__tests__/report-exterior.test.ts) check parity and the [transaction tests](../../backend/src/__tests__/report-transactions.test.ts) exercise a stored mark through a correction. An older replacement payload that removes evidence still required by a preserved mark gets a 409 and must reload.
+The canonical definition is [exterior-template.ts](../../backend/src/domain/reporting/exterior-template.ts). Run `backend/scripts/sync-diagrams.sh` from the repository root after changing it. Both standalone build contexts then have the same module. The [contract tests](../../backend/src/__tests__/report-exterior.test.ts) check parity and the [transaction tests](../../backend/src/__tests__/report-transactions.test.ts) exercise a stored mark through a correction. An older replacement payload that removes evidence still required by a preserved mark gets a 409 and must reload.
 
 ### Step 2 · Display and print
 

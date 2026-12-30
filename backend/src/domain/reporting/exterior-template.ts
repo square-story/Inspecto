@@ -1,4 +1,4 @@
-// Canonical exterior-v1 definition. Run backend/scripts/sync-exterior.sh after changes.
+// Canonical exterior-v1 definition. Run backend/scripts/sync-diagrams.sh after changes.
 // Keep this module dependency-free so both the PDF service and Vite can consume it.
 export const exteriorConditions = [
     'original',

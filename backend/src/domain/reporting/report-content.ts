@@ -1,3 +1,4 @@
+import { tyresSchema } from './report-tyres';
 import { exteriorSchema } from './report-exterior';
 import { z } from 'zod';
 
@@ -13,6 +14,7 @@ const condition = z.enum(['excellent', 'good', 'fair', 'poor']);
 export const reportContentSchema = z
     .object({
         exterior: exteriorSchema.optional(),
+        tyres: tyresSchema.optional(),
         sections: z
             .array(
                 z
@@ -161,14 +163,16 @@ export const reportContentSchema = z
         };
         const photos = new Set(content.photos.map((photo) => photo.id));
         content.photos.forEach((photo) => unique(photo.id));
-        content.exterior?.marks.forEach((mark, index) => {
-            if (mark.photoIds.some((photoId) => !photos.has(photoId)))
-                ctx.addIssue({
-                    code: 'custom',
-                    path: ['exterior', 'marks', index, 'photoIds'],
-                    message: 'Exterior panel references an unknown photo',
-                });
-        });
+        for (const key of ['exterior', 'tyres'] as const) {
+            content[key]?.marks.forEach((mark, index) => {
+                if (mark.photoIds.some((photoId) => !photos.has(photoId)))
+                    ctx.addIssue({
+                        code: 'custom',
+                        path: [key, 'marks', index, 'photoIds'],
+                        message: 'Diagram references an unknown photo',
+                    });
+            });
+        }
         content.sections.forEach((section) => {
             unique(section.id);
             section.findings.forEach((finding) => {

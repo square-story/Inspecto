@@ -1,3 +1,4 @@
+import { tyreConditions, tyreIssues, tyreParts, rimIssues, type TyrePart } from './tyres-template';
 import {
     exteriorConditions,
     exteriorIssues,
@@ -74,6 +75,36 @@ export const reportFormSchema = z.object({
     additionalNotes: z.string().max(10000).optional(),
     recommendations: z.string().max(10000).optional(),
     content: z.object({
+        tyres: z
+            .object({
+                template: z.literal('tyres-v1'),
+                marks: z
+                    .array(
+                        z
+                            .object({
+                                part: z.custom<TyrePart>((value) =>
+                                    tyreParts.some((part) => part.id === value),
+                                ),
+                                condition: z.enum(tyreConditions),
+                                issues: z.array(z.enum(tyreIssues)).max(tyreIssues.length),
+                                treadDepthMm: z.number().nonnegative().finite().optional(),
+                                pressurePsi: z.number().nonnegative().finite().optional(),
+                                note: z.string().trim().max(2000).optional(),
+                                photoIds: z.array(identifier).max(100),
+                            })
+                            .refine(
+                                (mark) =>
+                                    mark.part !== 'rims' ||
+                                    (mark.treadDepthMm === undefined &&
+                                        mark.pressurePsi === undefined &&
+                                        mark.issues.every((issue) =>
+                                            rimIssues.some((allowed) => allowed === issue),
+                                        )),
+                            ),
+                    )
+                    .max(tyreParts.length),
+            })
+            .optional(),
         exterior: z
             .object({
                 template: z.literal('exterior-v1'),

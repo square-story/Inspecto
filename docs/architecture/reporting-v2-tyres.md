@@ -65,3 +65,9 @@ Deploy the updated API before the editor. The previous strict validator cannot a
 - Save and reload both diagrams together, link a shared photo, remove it and confirm that both references are cleared. Test an older editor replacement and explicit diagram clearing.
 - Compare the preview and A4 PDF with the saved readings. Inject markup into notes to check escaping. Confirm prior revisions survive corrections.
 - Test a physical phone and live media configuration before field rollout. Emulated input and stubbed uploads cover the software workflow only.
+
+## 6. Implementation record
+
+### Step 1 · Data and compatibility
+
+The API validates tyre marks in `report-tyres.ts`. The browser mirrors those rules in `report-form.ts`. Run `backend/scripts/sync-diagrams.sh` from the repository root after editing the backend templates. The two apps build separately, so parity tests compare the checked-in copies. The exterior, tyre and transaction suites passed 41 checks, including a MongoDB round trip and correction archive.
