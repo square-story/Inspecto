@@ -70,3 +70,7 @@ Deploy the API first. Keep a compatible writer and reader during rollback. An ol
 ### Step 1 · Contract, persistence and geometry
 
 [The component template](../../backend/src/domain/reporting/engine-template.ts) supplies the eleven silhouettes, label positions and marker centres. [The diagram registry](../../backend/src/domain/reporting/diagram-template.ts) orders the three diagrams and provides their keys for data preservation and cross-reference validation. The [engine validator](../../backend/src/domain/reporting/report-engine.ts) is copied to the frontend by the sync script and runs under each app's installed Zod version. The [contract tests](../../backend/src/__tests__/report-engine.test.ts) check source parity and invalid inputs. The [transaction suite](../../backend/src/__tests__/report-transactions.test.ts) stores one image linked to all three diagrams, clears the correction draft and rereads both the published copy and the archive. All 54 focused checks passed.
+
+### Step 2 · Customer and print delivery
+
+[ReportDocument](../../frontend/src/components/reports/ReportDocument.tsx) and the [server renderer](../../backend/src/domain/reporting/diagram-html.ts) show a location disclaimer alongside the schematic. A component photo appears with the numbered observation. Each online revision has its own anchor prefix. All eight document checks passed, including a generated engine PDF, escaped labels and notes, reverse input order and missing media.

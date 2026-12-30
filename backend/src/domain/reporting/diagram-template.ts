@@ -71,6 +71,7 @@ export const engineTemplate = {
     id: 'engine-bay',
     picker: 'Choose an engine component',
     jumpLabel: 'Engine bay',
+    description: 'This diagram is a guide. Component locations vary by vehicle.',
     parts: engineParts,
     details: engineDetails,
     conditions: mechanicalConditions,

@@ -162,6 +162,11 @@ export function ReportDocument({
                 <Card key={scene.template.kind}>
                     <CardHeader>
                         <CardTitle>{scene.template.title}</CardTitle>
+                        {'description' in scene.template && (
+                            <p className="text-sm text-muted-foreground">
+                                {scene.template.description}
+                            </p>
+                        )}
                     </CardHeader>
                     <CardContent className="grid min-w-0 gap-6 lg:grid-cols-2">
                         <div className="space-y-2">

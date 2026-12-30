@@ -134,6 +134,38 @@ describe('report delivery', () => {
         expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
         expect(buffer.length).toBeGreaterThan(5000);
     }, 30000);
+    it('prints engine observations in order, with a schematic warning and evidence', async () => {
+        const inspection = fixture();
+        const content = inspection.report!.content!;
+        content.sections[0].findings[0].photoIds = [];
+        content.photos[0].caption = 'Hose joint';
+        content.engine = { template: 'engine-v1', marks: [] };
+        expect(renderReportHtml(inspection, [])).not.toContain('Engine bay');
+        content.engine.marks = [
+            {
+                part: 'hoses',
+                condition: 'repair_needed',
+                issues: ['Coolant leak', 'Cracked hose'],
+                note: 'Upper <joint>',
+                photoIds: ['photo'],
+            },
+            { part: 'belts-pulleys', condition: 'attention', issues: ['Noise'], photoIds: [] },
+        ];
+        const html = renderReportHtml(inspection, []);
+        expect(html).toContain('Engine bay · 2 of 11 components recorded');
+        expect(html).toContain('Component locations vary by vehicle.');
+        expect(html).toContain('1. Belts &amp; pulleys · Attention');
+        expect(html).toContain('2. Hoses · Repair needed');
+        expect(html).toContain('Coolant leak · Cracked hose');
+        expect(html).toContain('Upper &lt;joint&gt;');
+        expect(html).toContain('Photo 1 · Hose joint');
+        expect(html).not.toContain('General photo evidence');
+        expect(html.match(/<circle /g)).toHaveLength(2);
+        jest.mocked(loadReportPhoto).mockRejectedValue(new Error('Missing'));
+        const pdf = await generateInspectionPDF(inspection);
+        expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+        expect(pdf.length).toBeGreaterThan(5000);
+    }, 30000);
     it('keeps legacy ratings and gallery photos renderable', () => {
         const inspection = fixture();
         inspection.set('report', {
