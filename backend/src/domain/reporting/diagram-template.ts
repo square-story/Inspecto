@@ -21,12 +21,23 @@ import {
     type TyreMark,
 } from './tyres-template';
 
+import {
+    engineParts,
+    engineLabels,
+    engineDetails,
+    engineIssues,
+    type EngineMark,
+} from './engine-template';
+import { mechanicalConditions, mechanicalPalette } from './mechanical-template';
+
 export const exteriorTemplate = {
     kind: 'exterior',
     version: 'exterior-v1',
     title: 'Exterior condition',
     noun: 'panel',
     id: 'exterior-condition',
+    picker: 'Choose an exterior panel',
+    jumpLabel: 'Exterior map',
     parts: exteriorParts,
     details: exteriorDetails,
     conditions: exteriorConditions,
@@ -41,6 +52,8 @@ export const tyresTemplate = {
     title: 'Tyres & Wheels',
     noun: 'position',
     id: 'tyres-wheels',
+    picker: 'Choose a tyre or wheel',
+    jumpLabel: 'Tyres & Wheels',
     parts: tyreParts,
     details: tyreDetails,
     conditions: tyreConditions,
@@ -50,8 +63,27 @@ export const tyresTemplate = {
     issues: (part: string) => (part === 'rims' ? rimIssues : tyreIssues),
 } as const;
 
-export type DiagramTemplate = typeof exteriorTemplate | typeof tyresTemplate;
-export type DiagramMark = ExteriorMark | TyreMark;
+export const engineTemplate = {
+    kind: 'engine',
+    version: 'engine-v1',
+    title: 'Engine bay',
+    noun: 'component',
+    id: 'engine-bay',
+    picker: 'Choose an engine component',
+    jumpLabel: 'Engine bay',
+    parts: engineParts,
+    details: engineDetails,
+    conditions: mechanicalConditions,
+    palette: mechanicalPalette,
+    labels: engineLabels,
+    viewBox: '0 0 440 522',
+    issues: () => engineIssues,
+} as const;
+
+export const diagramTemplates = [exteriorTemplate, tyresTemplate, engineTemplate] as const;
+export const diagramKinds = diagramTemplates.map((template) => template.kind);
+export type DiagramTemplate = (typeof diagramTemplates)[number];
+export type DiagramMark = ExteriorMark | TyreMark | EngineMark;
 
 export function diagramScene(template: DiagramTemplate, marks: readonly DiagramMark[]) {
     const palette: Record<string, { label: string; fill: string }> = template.palette;
@@ -87,9 +119,10 @@ export type DiagramScene = ReturnType<typeof diagramScene>;
 export function reportDiagrams(content: {
     exterior?: { marks: ExteriorMark[] };
     tyres?: { marks: TyreMark[] };
+    engine?: { marks: EngineMark[] };
 }) {
-    return [
-        diagramScene(exteriorTemplate, content.exterior?.marks ?? []),
-        diagramScene(tyresTemplate, content.tyres?.marks ?? []),
-    ].filter((scene) => scene.rows.length > 0);
+    return diagramTemplates.flatMap((template) => {
+        const marks = content[template.kind]?.marks;
+        return marks?.length ? [diagramScene(template, marks)] : [];
+    });
 }

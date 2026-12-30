@@ -1,3 +1,5 @@
+import { diagramKinds } from './diagram-template';
+import { engineSchema } from './report-engine';
 import { tyresSchema } from './report-tyres';
 import { exteriorSchema } from './report-exterior';
 import { z } from 'zod';
@@ -15,6 +17,7 @@ export const reportContentSchema = z
     .object({
         exterior: exteriorSchema.optional(),
         tyres: tyresSchema.optional(),
+        engine: engineSchema.optional(),
         sections: z
             .array(
                 z
@@ -163,7 +166,7 @@ export const reportContentSchema = z
         };
         const photos = new Set(content.photos.map((photo) => photo.id));
         content.photos.forEach((photo) => unique(photo.id));
-        for (const key of ['exterior', 'tyres'] as const) {
+        for (const key of diagramKinds) {
             content[key]?.marks.forEach((mark, index) => {
                 if (mark.photoIds.some((photoId) => !photos.has(photoId)))
                     ctx.addIssue({

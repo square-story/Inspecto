@@ -1,3 +1,4 @@
+import type { EngineAssessment } from './engine-template';
 import type { TyreAssessment } from './tyres-template';
 import type { ExteriorAssessment } from './exterior-template';
 // Wire contract mirrors backend/src/domain/reporting/report-content.ts.
@@ -44,6 +45,7 @@ export interface ReportSection {
 export interface ReportContent {
     exterior?: ExteriorAssessment;
     tyres?: TyreAssessment;
+    engine?: EngineAssessment;
     sections: ReportSection[];
     photos: ReportPhoto[];
 }

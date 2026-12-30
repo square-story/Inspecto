@@ -1,3 +1,4 @@
+import { engineSchema } from './report-engine';
 import { tyreConditions, tyreIssues, tyreParts, rimIssues, type TyrePart } from './tyres-template';
 import {
     exteriorConditions,
@@ -75,6 +76,7 @@ export const reportFormSchema = z.object({
     additionalNotes: z.string().max(10000).optional(),
     recommendations: z.string().max(10000).optional(),
     content: z.object({
+        engine: engineSchema.optional(),
         tyres: z
             .object({
                 template: z.literal('tyres-v1'),

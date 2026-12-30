@@ -1,12 +1,9 @@
 // Canonical tyres-v1 definition. Run backend/scripts/sync-diagrams.sh after changes.
-export const tyreConditions = ['ok', 'attention', 'repair_needed', 'faulty'] as const;
-export const tyrePalette = {
-    unrecorded: { label: 'Unrecorded', fill: '#e2e8f0' },
-    ok: { label: 'OK', fill: '#75d5ab' },
-    attention: { label: 'Attention', fill: '#ffdf84' },
-    repair_needed: { label: 'Repair needed', fill: '#fba455' },
-    faulty: { label: 'Faulty', fill: '#f97976' },
-} as const;
+import {
+    mechanicalConditions as tyreConditions,
+    mechanicalPalette as tyrePalette,
+} from './mechanical-template';
+export { tyreConditions, tyrePalette };
 export const tyreIssues = [
     'Low tread',
     'Uneven wear',

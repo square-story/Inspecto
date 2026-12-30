@@ -104,13 +104,20 @@ integration('report MongoDB transactions (isolated local replica set)', () => {
             report: { status: 'draft', version: 0, ...report },
         });
     }
-    it('persists exterior and tyre evidence and preserves both in the published copy and archive', async () => {
+    it('persists all three diagrams and preserves shared evidence in the published copy and archive', async () => {
         const inspection = await fixture();
         const id = String(inspection._id);
         const actor = String(inspection.inspector);
         const content: NonNullable<IInspectionReport['content']> = {
             sections: [],
             photos: [{ id: 'detail', publicId: 'test/photo' }],
+            engine: {
+                template: 'engine-v1',
+                marks: [{
+                    part: 'hoses', condition: 'repair_needed', issues: ['Coolant leak'],
+                    note: 'Upper joint', photoIds: ['detail'],
+                }],
+            },
             tyres: {
                 template: 'tyres-v1',
                 marks: [{
@@ -128,18 +135,20 @@ integration('report MongoDB transactions (isolated local replica set)', () => {
         });
         expect((await inspectionModel.findById(id))?.report?.content).toEqual(content);
         await inspectionModel.updateOne({ _id: id }, { status: 'completed', 'report.status': 'completed' });
-        const edited = await inspections.beginReportRevision(id, actor, 1, 'Clear panel');
+        const edited = await inspections.beginReportRevision(id, actor, 1, 'Clear diagrams');
         await inspections.saveReport(id, actor, 2, {
             ...edited!.report!,
             content: {
                 ...content,
                 exterior: { template: 'exterior-v1', marks: [] },
                 tyres: { template: 'tyres-v1', marks: [] },
+                engine: { template: 'engine-v1', marks: [] },
             },
         });
         const current = await inspectionModel.findById(id);
         expect(current?.report?.content?.exterior?.marks).toEqual([]);
         expect(current?.report?.content?.tyres?.marks).toEqual([]);
+        expect(current?.report?.content?.engine?.marks).toEqual([]);
         expect(current?.publishedReport?.content).toEqual(content);
         expect((await inspections.listReportRevisions(id))[0].report.content).toEqual(content);
     });

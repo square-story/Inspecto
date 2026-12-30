@@ -1,3 +1,4 @@
+import { diagramKinds } from './diagram-template';
 import { z } from 'zod';
 import type { IInspectionReport } from '../../models/inspection.model';
 import { ReportStatus } from '../../models/inspection.model';
@@ -52,7 +53,7 @@ export function prepareReportWrite(
     // An omitted diagram belongs to an older editor. Only explicit empty marks clear it.
     let content = data.content ?? existing?.content;
     if (data.content && existing?.content) {
-        const missing = (['exterior', 'tyres'] as const).filter(
+        const missing = diagramKinds.filter(
             (key) => !data.content?.[key] && existing.content?.[key]?.marks.length,
         );
         if (missing.length) {

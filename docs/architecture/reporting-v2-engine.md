@@ -64,3 +64,9 @@ Deploy the API first. Keep a compatible writer and reader during rollback. An ol
 - Validate old-client saves and explicit clears. Reread all three diagrams from MongoDB and check the published copy and archive across a correction.
 - Generate a combined A4 PDF. Check numbering, labels, legend, escaped text and photo placement. Verify old and empty reports omit the engine block.
 - Before field rollout, repeat on a physical phone with a test booking and the live media configuration. Check actual camera permissions, upload recovery, touch precision and customer access to the prior revision.
+
+## 5. Implementation record
+
+### Step 1 · Contract, persistence and geometry
+
+[The component template](../../backend/src/domain/reporting/engine-template.ts) supplies the eleven silhouettes, label positions and marker centres. [The diagram registry](../../backend/src/domain/reporting/diagram-template.ts) orders the three diagrams and provides their keys for data preservation and cross-reference validation. The [engine validator](../../backend/src/domain/reporting/report-engine.ts) is copied to the frontend by the sync script and runs under each app's installed Zod version. The [contract tests](../../backend/src/__tests__/report-engine.test.ts) check source parity and invalid inputs. The [transaction suite](../../backend/src/__tests__/report-transactions.test.ts) stores one image linked to all three diagrams, clears the correction draft and rereads both the published copy and the archive. All 54 focused checks passed.
