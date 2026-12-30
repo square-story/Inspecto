@@ -1,4 +1,4 @@
-import type { ExteriorPart } from '@/features/inspection/exterior-template';
+import type { DiagramTemplate, DiagramMark } from '@/features/inspection/diagram-template';
 import { ReportCamera } from './ReportCamera';
 import { Camera } from 'lucide-react';
 import { PhotoAnnotator } from './PhotoAnnotator';
@@ -13,7 +13,8 @@ import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
 import type { ReportFormValues } from '@/features/inspection/report-form';
 import { ReportTextField, ReportSelect } from './ReportFields';
 
-type EvidenceTarget = { kind: 'finding'; id: string } | { kind: 'exterior'; part: ExteriorPart };
+type EvidenceTarget =
+    { kind: 'finding'; id: string } | { kind: DiagramTemplate['kind']; part: DiagramMark['part'] };
 export interface ReportEvidenceHandle {
     open: (target: EvidenceTarget, mode: 'camera' | 'attach') => void;
 }
@@ -80,21 +81,15 @@ export const ReportEvidenceEditor = forwardRef<
                     { shouldFocus: false },
                 );
                 const destination = entry.target;
-                if (destination?.kind === 'exterior') {
-                    const exterior = getValues('content.exterior');
-                    if (exterior)
-                        setValue(
-                            'content.exterior',
-                            {
-                                ...exterior,
-                                marks: exterior.marks.map((mark) =>
-                                    mark.part === destination.part
-                                        ? { ...mark, photoIds: [...mark.photoIds, entry.id] }
-                                        : mark,
-                                ),
-                            },
-                            { shouldDirty: true },
-                        );
+                if (destination && destination.kind !== 'finding') {
+                    getValues(`content.${destination.kind}`)?.marks.forEach((mark, index) => {
+                        if (mark.part === destination.part)
+                            setValue(
+                                `content.${destination.kind}.marks.${index}.photoIds`,
+                                [...mark.photoIds, entry.id],
+                                { shouldDirty: true },
+                            );
+                    });
                 }
                 if (destination?.kind === 'finding')
                     getValues('content.sections').forEach((section, sectionIndex) =>
@@ -158,19 +153,16 @@ export const ReportEvidenceEditor = forwardRef<
                 );
             }),
         );
-        const exterior = getValues('content.exterior');
-        if (exterior)
-            setValue(
-                'content.exterior',
-                {
-                    ...exterior,
-                    marks: exterior.marks.map((mark) => ({
-                        ...mark,
-                        photoIds: mark.photoIds.filter((id) => id !== removed.id),
-                    })),
-                },
-                { shouldDirty: true },
-            );
+        for (const kind of ['exterior', 'tyres'] as const) {
+            getValues(`content.${kind}`)?.marks.forEach((mark, markIndex) => {
+                if (mark.photoIds.includes(removed.id))
+                    setValue(
+                        `content.${kind}.marks.${markIndex}.photoIds`,
+                        mark.photoIds.filter((id) => id !== removed.id),
+                        { shouldDirty: true },
+                    );
+            });
+        }
         photos.remove(index);
     }
     return (

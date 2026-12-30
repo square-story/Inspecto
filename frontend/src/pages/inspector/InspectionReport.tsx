@@ -1,4 +1,5 @@
-import { ExteriorEditor } from '@/components/inspector/ExteriorEditor';
+import { exteriorTemplate, tyresTemplate } from '@/features/inspection/diagram-template';
+import { DiagramEditor } from '@/components/inspector/DiagramEditor';
 import { ReportCorrection } from '@/components/inspector/ReportCorrection';
 import { ReportHistory } from '@/components/reports/ReportHistory';
 import { ReportDocument } from '@/components/reports/ReportDocument';
@@ -49,6 +50,9 @@ function ReportJumpBar() {
                 <a href="#exterior-condition">Exterior map</a>
             </Button>
             <Button asChild variant="outline" className="min-h-11 shrink-0">
+                <a href="#tyres-wheels">Tyres &amp; Wheels</a>
+            </Button>
+            <Button asChild variant="outline" className="min-h-11 shrink-0">
                 <a href="#photo-evidence">Photos</a>
             </Button>
             {sections.map((section, index) => (
@@ -75,8 +79,8 @@ export default function InspectionReportPage() {
     const [newerEdits, setNewerEdits] = useState(false);
     const editSequence = useRef(0);
     const [uploadsPending, setPendingUploads] = useState(false);
-    const [panelOpen, setPanelOpen] = useState(false);
-    const pendingWork = uploadsPending || panelOpen;
+    const [diagramOpen, setDiagramOpen] = useState(false);
+    const pendingWork = uploadsPending || diagramOpen;
     const [saveState, setSaveState] = useState('Not saved');
     const [issues, setIssues] = useState<ReportIssue[]>([]);
     const [conflict, setConflict] = useState(false);
@@ -98,7 +102,7 @@ export default function InspectionReportPage() {
         setLoadError('');
         setNewerEdits(false);
         setPendingUploads(false);
-        setPanelOpen(false);
+        setDiagramOpen(false);
         setSaveState('Not saved');
         setConflict(false);
         setReviewing(false);
@@ -394,14 +398,18 @@ export default function InspectionReportPage() {
                                 />
                             </CardContent>
                         </Card>
-                        <ExteriorEditor
-                            disabled={readOnly || saving || conflict}
-                            pending={uploadsPending}
-                            onEditing={setPanelOpen}
-                            onPhoto={(part, mode) =>
-                                evidence.current?.open({ kind: 'exterior', part }, mode)
-                            }
-                        />
+                        {[exteriorTemplate, tyresTemplate].map((template) => (
+                            <DiagramEditor
+                                key={template.kind}
+                                template={template}
+                                disabled={readOnly || saving || conflict}
+                                pending={uploadsPending}
+                                onEditing={setDiagramOpen}
+                                onPhoto={(part, mode) =>
+                                    evidence.current?.open({ kind: template.kind, part }, mode)
+                                }
+                            />
+                        ))}
                         <ReportEvidenceEditor
                             ref={evidence}
                             suggestedPhotos={inspection.reportChecklist?.suggestedPhotos}

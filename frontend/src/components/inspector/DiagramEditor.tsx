@@ -2,7 +2,12 @@ import { useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { Camera, Paperclip, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
-import { diagramScene, exteriorTemplate } from '@/features/inspection/diagram-template';
+import {
+    diagramScene,
+    type DiagramMark,
+    type DiagramTemplate,
+    type DiagramScene,
+} from '@/features/inspection/diagram-template';
 import { VehicleDiagram } from '@/components/reports/VehicleDiagram';
 import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
 import { Button } from '@/components/ui/button';
@@ -15,36 +20,68 @@ import {
     SheetDescription,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import {
-    exteriorConditions,
-    exteriorIssues,
-    exteriorPalette,
-    exteriorParts,
-    exteriorRows,
-    type ExteriorMark,
-    type ExteriorPart,
-} from '@/features/inspection/exterior-template';
-import type { ReportFormValues } from '@/features/inspection/report-form';
+import { Input } from '@/components/ui/input';
+import type { TyreReadings } from '@/features/inspection/tyres-template';
+import { reportFormSchema, type ReportFormValues } from '@/features/inspection/report-form';
 import type { ReportPhoto } from '@/features/inspection/report-content';
 
 function toggle<T>(values: T[], value: T) {
     return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 }
 
-interface PanelProps {
-    part: ExteriorPart;
-    mark?: ExteriorMark;
+type Part = DiagramMark['part'];
+type Issue = DiagramMark['issues'][number];
+interface MarkDraft extends TyreReadings {
+    part: Part;
+    condition: DiagramMark['condition'];
+    issues: Issue[];
+    photoIds: string[];
+    note: string;
+}
+
+// Phone keyboards may use a decimal comma. Keep blank readings distinct from zero.
+function parseReading(raw: string) {
+    const text = raw.trim().replace(',', '.');
+    if (!text) return undefined;
+    return /^(?:\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : NaN;
+}
+
+interface PartProps {
+    template: DiagramTemplate;
+    palette: DiagramScene['palette'];
+    part: Part;
+    mark?: DiagramMark;
     photos: ReportPhoto[];
     onClose: () => void;
-    onCommit: (mark?: ExteriorMark) => void;
+    onCommit: (mark?: MarkDraft) => void;
     restoreFocus: () => void;
 }
 
-function PanelSheet({ part, mark, photos, onClose, onCommit, restoreFocus }: PanelProps) {
+function PartSheet({
+    template,
+    palette,
+    part,
+    mark,
+    photos,
+    onClose,
+    onCommit,
+    restoreFocus,
+}: PartProps) {
     const [condition, setCondition] = useState(mark?.condition);
-    const [issues, setIssues] = useState(mark?.issues ?? []);
+    const [issues, setIssues] = useState<Issue[]>(mark?.issues ?? []);
     const [note, setNote] = useState(mark?.note ?? '');
     const [photoIds, setPhotoIds] = useState(mark?.photoIds ?? []);
+    const showReadings = template.kind === 'tyres' && part !== 'rims';
+    const [depth, setDepth] = useState(
+        mark && 'treadDepthMm' in mark ? String(mark.treadDepthMm ?? '') : '',
+    );
+    const [pressure, setPressure] = useState(
+        mark && 'pressurePsi' in mark ? String(mark.pressurePsi ?? '') : '',
+    );
+    const treadDepthMm = parseReading(depth);
+    const pressurePsi = parseReading(pressure);
+    const invalidDepth = treadDepthMm !== undefined && !Number.isFinite(treadDepthMm);
+    const invalidPressure = pressurePsi !== undefined && !Number.isFinite(pressurePsi);
     return (
         <Sheet
             open
@@ -61,16 +98,19 @@ function PanelSheet({ part, mark, photos, onClose, onCommit, restoreFocus }: Pan
                 }}
             >
                 <SheetHeader className="pr-8 text-left">
-                    <SheetTitle>{exteriorParts.find((item) => item.id === part)?.label}</SheetTitle>
+                    <SheetTitle>
+                        {template.parts.find((item) => item.id === part)?.label}
+                    </SheetTitle>
                     <SheetDescription>
-                        Save this panel to the draft, then take or attach new photos from its row.
+                        Save this {template.noun} to the draft, then take or attach new photos from
+                        its row.
                     </SheetDescription>
                 </SheetHeader>
                 <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain px-1 pb-2">
                     <fieldset>
                         <legend className="mb-2 text-sm font-semibold">Condition (required)</legend>
                         <div className="grid gap-2 min-[400px]:grid-cols-2">
-                            {exteriorConditions.map((value) => (
+                            {template.conditions.map((value) => (
                                 <label
                                     key={value}
                                     className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-2 text-sm ${condition === value ? 'border-primary bg-muted' : ''}`}
@@ -84,17 +124,53 @@ function PanelSheet({ part, mark, photos, onClose, onCommit, restoreFocus }: Pan
                                     />
                                     <span
                                         className="size-4 shrink-0 rounded border border-black/20"
-                                        style={{ backgroundColor: exteriorPalette[value].fill }}
+                                        style={{ backgroundColor: palette[value].fill }}
                                     />
-                                    {exteriorPalette[value].label}
+                                    {palette[value].label}
                                 </label>
                             ))}
                         </div>
                     </fieldset>
+                    {showReadings && (
+                        <fieldset>
+                            <legend className="mb-2 text-sm font-semibold">
+                                Measurements (optional)
+                            </legend>
+                            <div className="grid grid-cols-2 gap-3">
+                                <label className="min-w-0 space-y-1 text-sm">
+                                    <span>Tread depth (mm)</span>
+                                    <Input
+                                        name="treadDepthMm"
+                                        inputMode="decimal"
+                                        className="h-11"
+                                        value={depth}
+                                        aria-invalid={invalidDepth}
+                                        onChange={(e) => setDepth(e.target.value)}
+                                    />
+                                </label>
+                                <label className="min-w-0 space-y-1 text-sm">
+                                    <span>Pressure (PSI)</span>
+                                    <Input
+                                        name="pressurePsi"
+                                        inputMode="decimal"
+                                        className="h-11"
+                                        value={pressure}
+                                        aria-invalid={invalidPressure}
+                                        onChange={(e) => setPressure(e.target.value)}
+                                    />
+                                </label>
+                            </div>
+                            {(invalidDepth || invalidPressure) && (
+                                <p role="alert" className="mt-2 text-sm text-destructive">
+                                    Enter a number of zero or more, or leave the reading blank.
+                                </p>
+                            )}
+                        </fieldset>
+                    )}
                     <fieldset>
                         <legend className="mb-2 text-sm font-semibold">Problems observed</legend>
                         <div className="flex flex-wrap gap-2">
-                            {exteriorIssues.map((issue) => (
+                            {template.issues(part).map((issue) => (
                                 <Button
                                     key={issue}
                                     type="button"
@@ -161,7 +237,7 @@ function PanelSheet({ part, mark, photos, onClose, onCommit, restoreFocus }: Pan
                             variant="ghost"
                             onClick={() => onCommit()}
                         >
-                            Clear panel
+                            Clear {template.noun}
                         </Button>
                     )}
                     <Button type="button" variant="outline" onClick={onClose}>
@@ -169,13 +245,20 @@ function PanelSheet({ part, mark, photos, onClose, onCommit, restoreFocus }: Pan
                     </Button>
                     <Button
                         type="button"
-                        disabled={!condition}
+                        disabled={!condition || invalidDepth || invalidPressure}
                         onClick={() =>
                             condition &&
-                            onCommit({ part, condition, issues, note: note.trim(), photoIds })
+                            onCommit({
+                                part,
+                                condition,
+                                issues,
+                                note: note.trim(),
+                                photoIds,
+                                ...(showReadings ? { treadDepthMm, pressurePsi } : {}),
+                            })
                         }
                     >
-                        Save panel
+                        Save {template.noun}
                     </Button>
                 </div>
             </SheetContent>
@@ -183,25 +266,28 @@ function PanelSheet({ part, mark, photos, onClose, onCommit, restoreFocus }: Pan
     );
 }
 
-export function ExteriorEditor({
+export function DiagramEditor({
+    template,
     disabled,
     pending,
     onEditing,
     onPhoto,
 }: {
+    template: DiagramTemplate;
     disabled: boolean;
     pending: boolean;
     onEditing: (editing: boolean) => void;
-    onPhoto: (part: ExteriorPart, mode: 'camera' | 'attach') => void;
+    onPhoto: (part: Part, mode: 'camera' | 'attach') => void;
 }) {
     const { control, setValue } = useFormContext<ReportFormValues>();
-    const marks = useWatch({ control, name: 'content.exterior' })?.marks ?? [];
+    const marks = useWatch({ control, name: `content.${template.kind}` as const })?.marks ?? [];
     const photos = useWatch({ control, name: 'content.photos' }) ?? [];
-    const [selected, setSelected] = useState<ExteriorPart>();
+    const [selected, setSelected] = useState<Part>();
     const trigger = useRef<Element | null>(null);
-    const rows = exteriorRows(marks);
+    const scene = diagramScene(template, marks);
+    const { rows, palette } = scene;
     const locked = disabled || pending;
-    function open(part: ExteriorPart) {
+    function open(part: Part) {
         if (locked) return;
         trigger.current = document.activeElement;
         setSelected(part);
@@ -211,69 +297,70 @@ export function ExteriorEditor({
         setSelected(undefined);
         onEditing(false);
     }
-    function commit(mark?: ExteriorMark) {
+    function commit(mark?: MarkDraft) {
         if (locked) return;
-        const updated = marks.filter((item) => item.part !== selected);
+        const updated: (DiagramMark | MarkDraft)[] = marks.filter((item) => item.part !== selected);
         if (mark) updated.push(mark);
-        setValue(
-            'content.exterior',
-            { template: 'exterior-v1', marks: updated },
-            { shouldDirty: true },
-        );
+        const parsed = reportFormSchema.shape.content.shape[template.kind].safeParse({
+            template: template.version,
+            marks: updated,
+        });
+        if (!parsed.success || !parsed.data) {
+            toast.error(`Check the ${template.noun} details and try again.`);
+            return;
+        }
+        setValue(`content.${template.kind}`, parsed.data, { shouldDirty: true });
         close();
-        toast.success(mark ? 'Panel added to draft' : 'Panel cleared. Photos remain in evidence.');
+        const label = template.parts.find((part) => part.id === selected)?.label;
+        toast.success(
+            mark ? `${label} added to draft` : `${label} cleared. Photos remain in evidence.`,
+        );
     }
     return (
-        <Card id="exterior-condition" className="min-w-0 scroll-mt-4">
+        <Card id={template.id} className="min-w-0 scroll-mt-4">
             <CardHeader className="p-4 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <CardTitle>Exterior condition</CardTitle>
+                    <CardTitle>{template.title}</CardTitle>
                     <span
                         role="status"
                         className="rounded-full bg-muted px-3 py-1 text-xs font-medium"
                     >
-                        {marks.length} / {exteriorParts.length} recorded
+                        {marks.length} / {template.parts.length} recorded
                     </span>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                    Tap a panel or choose its name below. Left and right follow the vehicle facing
-                    forward.
+                    Tap a {template.noun} or choose its name below. Left and right follow the
+                    vehicle facing forward.
                 </p>
                 {pending && (
                     <a className="text-sm underline" href="#photo-evidence">
-                        Finish pending photo work to edit panels
+                        Finish pending photo work to edit {template.noun}s
                     </a>
                 )}
             </CardHeader>
             <CardContent className="grid min-w-0 gap-5 p-4 pt-0 sm:p-6 sm:pt-0 lg:grid-cols-2">
                 <div className="min-w-0 space-y-4">
-                    <VehicleDiagram
-                        scene={diagramScene(exteriorTemplate, marks)}
-                        onSelect={
-                            locked
-                                ? undefined
-                                : (part) => {
-                                      const panel = exteriorParts.find((item) => item.id === part);
-                                      if (panel) open(panel.id);
-                                  }
-                        }
-                    />
+                    <VehicleDiagram scene={scene} onSelect={locked ? undefined : open} />
                     <select
                         value=""
                         disabled={locked}
-                        aria-label="Choose an exterior panel"
+                        aria-label={
+                            template.kind === 'exterior'
+                                ? 'Choose an exterior panel'
+                                : 'Choose a tyre or wheel'
+                        }
                         className="h-11 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
                         onChange={(event) => {
-                            const part = exteriorParts.find(
+                            const part = template.parts.find(
                                 (item) => item.id === event.target.value,
                             );
                             if (part) open(part.id);
                         }}
                     >
                         <option disabled value="">
-                            Choose a panel…
+                            Choose a {template.noun}…
                         </option>
-                        {exteriorParts.map((part) => (
+                        {template.parts.map((part) => (
                             <option key={part.id} value={part.id}>
                                 {part.label}
                             </option>
@@ -281,23 +368,26 @@ export function ExteriorEditor({
                     </select>
                 </div>
                 <div className="min-w-0 space-y-3">
-                    <h3 className="font-semibold">Recorded panels</h3>
+                    <h3 className="font-semibold">Recorded {template.noun}s</h3>
                     {!rows.length && (
                         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                            No panels recorded yet. Select a panel to add its condition, notes and
-                            evidence.
+                            No {template.noun}s recorded yet. Select a {template.noun} to add its
+                            condition, notes and evidence.
                         </p>
                     )}
                     <ol className="space-y-3">
-                        {rows.map(({ part, mark, style }, index) => (
+                        {rows.map(({ part, mark, readings }) => (
                             <li
                                 key={part.id}
                                 className="space-y-2 rounded-lg border p-3 text-sm"
-                                data-recorded-panel={part.id}
+                                data-recorded-panel={
+                                    template.kind === 'exterior' ? part.id : undefined
+                                }
+                                data-recorded-tyre={template.kind === 'tyres' ? part.id : undefined}
                             >
                                 <div className="flex items-center gap-2">
                                     <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-900 font-semibold text-white">
-                                        {index + 1}
+                                        {part.number}
                                     </span>
                                     <strong className="flex-1">{part.label}</strong>
                                     <Button
@@ -314,10 +404,11 @@ export function ExteriorEditor({
                                 <p>
                                     <span
                                         className="mr-2 inline-block size-3 rounded border border-black/20"
-                                        style={{ backgroundColor: style.fill }}
+                                        style={{ backgroundColor: part.fill }}
                                     />
-                                    {[style.label, ...mark.issues].join(' · ')}
+                                    {[part.condition, ...mark.issues].join(' · ')}
                                 </p>
+                                {readings && <p className="font-medium tabular-nums">{readings}</p>}
                                 {mark.note && (
                                     <p className="whitespace-pre-wrap break-words">{mark.note}</p>
                                 )}
@@ -369,7 +460,9 @@ export function ExteriorEditor({
                 </div>
             </CardContent>
             {selected && (
-                <PanelSheet
+                <PartSheet
+                    template={template}
+                    palette={palette}
                     part={selected}
                     mark={marks.find((mark) => mark.part === selected)}
                     photos={photos}
@@ -385,7 +478,7 @@ export function ExteriorEditor({
                         else
                             document
                                 .querySelector<SVGElement>(
-                                    `#exterior-condition [data-panel="${selected}"]`,
+                                    `#${template.id} [data-${template.kind === 'tyres' ? 'tyre' : 'panel'}="${selected}"]`,
                                 )
                                 ?.focus({ preventScroll: true });
                     }}

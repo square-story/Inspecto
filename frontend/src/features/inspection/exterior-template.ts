@@ -120,13 +120,6 @@ export interface ExteriorAssessment {
     marks: ExteriorMark[];
 }
 
-export function exteriorRows(marks: readonly ExteriorMark[]) {
-    return exteriorParts.flatMap((part) => {
-        const mark = marks.find((item) => item.part === part.id);
-        return mark ? [{ part, mark, style: exteriorPalette[mark.condition] }] : [];
-    });
-}
-
 // All dimensions are in the same portrait-oriented vehicle coordinate system.
 // Reflected side details keep the front at the top on both sides of the car.
 export const exteriorViewBox = '0 0 460 405';
@@ -202,12 +195,3 @@ export const exteriorDetails = [
         '#879db0',
     ),
 ];
-
-export function exteriorDrawing(marks: readonly ExteriorMark[]) {
-    const rows = exteriorRows(marks);
-    return exteriorParts.map((part) => {
-        const index = rows.findIndex((row) => row.part.id === part.id);
-        const style = rows[index]?.style ?? exteriorPalette.unrecorded;
-        return { ...part, condition: style.label, fill: style.fill, number: index + 1 };
-    });
-}

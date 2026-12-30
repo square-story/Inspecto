@@ -1,7 +1,8 @@
+import { diagramScene, exteriorTemplate } from '../domain/reporting/diagram-template';
 import { describe, expect, it } from '@jest/globals';
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
-import { exteriorParts, exteriorRows, ExteriorMark } from '../domain/reporting/exterior-template';
+import { exteriorParts, ExteriorMark } from '../domain/reporting/exterior-template';
 import { reportContentSchema } from '../domain/reporting/report-content';
 import { prepareReportWrite } from '../domain/reporting/report-write';
 
@@ -38,9 +39,9 @@ describe('exterior assessment', () => {
             ...content,
             exterior: { ...content.exterior, marks },
         });
-        expect(exteriorRows(valid.exterior!.marks).map((row) => row.part.id)).toEqual(
-            exteriorParts.map((part) => part.id),
-        );
+        expect(
+            diagramScene(exteriorTemplate, valid.exterior!.marks).rows.map((row) => row.part.id),
+        ).toEqual(exteriorParts.map((part) => part.id));
         expect(new Set(marks.map((item) => item.part)).size).toBe(13);
     });
     it.each([

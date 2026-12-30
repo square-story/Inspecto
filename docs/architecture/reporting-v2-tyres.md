@@ -79,3 +79,7 @@ The API validates tyre marks in `report-tyres.ts`. The browser mirrors those rul
 ### Step 3 · Review and customer views
 
 [VehicleDiagram](../../frontend/src/components/reports/VehicleDiagram.tsx) uses the same scene for touch targets and read-only links. [ReportDocument](../../frontend/src/components/reports/ReportDocument.tsx) gives each revision its own link prefix. Exterior panels and tyre positions have separate anchor names so their independent badge sequences cannot collide.
+
+### Step 4 · Inspector workflow
+
+[DiagramEditor](../../frontend/src/components/inspector/DiagramEditor.tsx) keeps temporary sheet inputs outside the report until Save. Both a decimal comma and a decimal point are accepted. The form validates the new collection against the selected template before replacing it. [ReportEvidenceEditor](../../frontend/src/components/inspector/ReportEvidenceEditor.tsx) locates the current row by part ID when each upload completes. Deleting a photo removes references from both diagrams and the checklist. The existing exterior touch and camera regression passed after this change.

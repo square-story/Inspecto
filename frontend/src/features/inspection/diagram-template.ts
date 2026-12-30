@@ -23,6 +23,7 @@ import {
 
 export const exteriorTemplate = {
     kind: 'exterior',
+    version: 'exterior-v1',
     title: 'Exterior condition',
     noun: 'panel',
     id: 'exterior-condition',
@@ -36,6 +37,7 @@ export const exteriorTemplate = {
 } as const;
 export const tyresTemplate = {
     kind: 'tyres',
+    version: 'tyres-v1',
     title: 'Tyres & Wheels',
     noun: 'position',
     id: 'tyres-wheels',
