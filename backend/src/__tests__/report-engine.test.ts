@@ -23,6 +23,7 @@ describe('engine bay assessment', () => {
         'ships the same engine geometry, conditions and validation in both builds',
         () => {
             for (const file of [
+                'cabin-template.ts',
                 'engine-template.ts',
                 'mechanical-template.ts',
                 'report-engine.ts',

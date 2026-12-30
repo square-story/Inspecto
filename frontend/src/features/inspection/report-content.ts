@@ -1,3 +1,4 @@
+import type { CabinAssessment } from './cabin-template';
 import type { EngineAssessment } from './engine-template';
 import type { TyreAssessment } from './tyres-template';
 import type { ExteriorAssessment } from './exterior-template';
@@ -46,6 +47,7 @@ export interface ReportContent {
     exterior?: ExteriorAssessment;
     tyres?: TyreAssessment;
     engine?: EngineAssessment;
+    cabin?: CabinAssessment;
     sections: ReportSection[];
     photos: ReportPhoto[];
 }

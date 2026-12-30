@@ -33,3 +33,9 @@ Accept optional short MP4, MOV or WebM evidence separately from stills. A video 
 ## 5. Rollout
 
 Deploy the API before the editor. Preserve new content on rollback. Check the media provider configuration and proxy body limit before field use. Test on a phone with a real booking, camera permissions, an interrupted upload, a second-device resume, publication and a correction. Automated checks cover schema parity, an isolated database, draft conflicts, navigation, evidence, review and A4 output.
+
+## 6. Implementation record
+
+### Cabin
+
+[The cabin template](../../backend/src/domain/reporting/cabin-template.ts) has separate visual paths and hit areas. The two door strips map to one observation. The shared engine and cabin validator runs in both applications. All 20 focused contract checks passed. A print preview with all ten badges showed that the original door caption overlapped a trim strip. The caption now sits below it.

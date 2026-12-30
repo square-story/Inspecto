@@ -1,5 +1,5 @@
 import { diagramKinds } from './diagram-template';
-import { engineSchema } from './report-engine';
+import { engineSchema, cabinSchema } from './report-engine';
 import { tyresSchema } from './report-tyres';
 import { exteriorSchema } from './report-exterior';
 import { z } from 'zod';
@@ -18,6 +18,7 @@ export const reportContentSchema = z
         exterior: exteriorSchema.optional(),
         tyres: tyresSchema.optional(),
         engine: engineSchema.optional(),
+        cabin: cabinSchema.optional(),
         sections: z
             .array(
                 z

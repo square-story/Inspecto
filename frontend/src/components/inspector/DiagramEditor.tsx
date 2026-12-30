@@ -335,7 +335,8 @@ export function DiagramEditor({
                     </span>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                    Tap a {template.noun} or choose its name below.{' '}
+                    Tap {template.kind === 'cabin' ? 'an' : 'a'} {template.noun} or choose its name
+                    below.{' '}
                     {'description' in template
                         ? template.description
                         : 'Left and right follow the vehicle facing forward.'}
@@ -362,7 +363,7 @@ export function DiagramEditor({
                         }}
                     >
                         <option disabled value="">
-                            Choose a {template.noun}…
+                            {template.picker}…
                         </option>
                         {template.parts.map((part) => (
                             <option key={part.id} value={part.id}>
@@ -375,7 +376,8 @@ export function DiagramEditor({
                     <h3 className="font-semibold">Recorded {template.noun}s</h3>
                     {!rows.length && (
                         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                            No {template.noun}s recorded yet. Select a {template.noun} to add its
+                            No {template.noun}s recorded yet. Select{' '}
+                            {template.kind === 'cabin' ? 'an' : 'a'} {template.noun} to add its
                             condition, notes and evidence.
                         </p>
                     )}
@@ -384,6 +386,7 @@ export function DiagramEditor({
                             <li
                                 key={part.id}
                                 className="space-y-2 rounded-lg border p-3 text-sm"
+                                data-recorded-part={part.id}
                                 data-recorded-component={
                                     template.kind === 'engine' ? part.id : undefined
                                 }

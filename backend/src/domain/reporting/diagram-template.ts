@@ -28,6 +28,13 @@ import {
     engineIssues,
     type EngineMark,
 } from './engine-template';
+import {
+    cabinParts,
+    cabinLabels,
+    cabinDetails,
+    cabinIssues,
+    type CabinMark,
+} from './cabin-template';
 import { mechanicalConditions, mechanicalPalette } from './mechanical-template';
 
 export const exteriorTemplate = {
@@ -81,10 +88,33 @@ export const engineTemplate = {
     issues: () => engineIssues,
 } as const;
 
-export const diagramTemplates = [exteriorTemplate, tyresTemplate, engineTemplate] as const;
+export const cabinTemplate = {
+    kind: 'cabin',
+    version: 'cabin-v1',
+    title: 'Interior & cabin',
+    noun: 'area',
+    id: 'interior-cabin',
+    picker: 'Choose a cabin area',
+    jumpLabel: 'Interior & cabin',
+    description:
+        'Seats are labelled by occupant role. Both door trims share one entry.',
+    parts: cabinParts,
+    details: cabinDetails,
+    conditions: mechanicalConditions,
+    palette: mechanicalPalette,
+    labels: cabinLabels,
+    viewBox: '0 0 440 590',
+    issues: () => cabinIssues,
+} as const;
+export const diagramTemplates = [
+    exteriorTemplate,
+    tyresTemplate,
+    engineTemplate,
+    cabinTemplate,
+] as const;
 export const diagramKinds = diagramTemplates.map((template) => template.kind);
 export type DiagramTemplate = (typeof diagramTemplates)[number];
-export type DiagramMark = ExteriorMark | TyreMark | EngineMark;
+export type DiagramMark = ExteriorMark | TyreMark | EngineMark | CabinMark;
 
 export function diagramScene(template: DiagramTemplate, marks: readonly DiagramMark[]) {
     const palette: Record<string, { label: string; fill: string }> = template.palette;
@@ -121,6 +151,7 @@ export function reportDiagrams(content: {
     exterior?: { marks: ExteriorMark[] };
     tyres?: { marks: TyreMark[] };
     engine?: { marks: EngineMark[] };
+    cabin?: { marks: CabinMark[] };
 }) {
     return diagramTemplates.flatMap((template) => {
         const marks = content[template.kind]?.marks;
