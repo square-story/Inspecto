@@ -1,3 +1,6 @@
+import { tyreParts } from '../domain/reporting/tyres-template';
+import { tmpdir } from 'os';
+import { mkdtemp, rm } from 'fs/promises';
 import { exteriorParts } from '../domain/reporting/exterior-template';
 import { afterAll, beforeAll, describe, it, expect } from '@jest/globals';
 import { createServer, Server } from 'http';
@@ -309,6 +312,167 @@ browserTests('built report editor with stubbed API', () => {
         expect(writes[1].reportData.content).toMatchObject({
             exterior: { marks: [] },
             photos: [{ id: content.photos[1].id }],
+        });
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 30000);
+
+    it('records tyre readings and rim damage, reviews badges and removes shared evidence', async () => {
+        const { page, writes, errors } = await openEditor();
+        page.setDefaultTimeout(7000);
+        await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        const tyre = '[data-tyre="front-left"]';
+        const row = '[data-recorded-tyre="front-left"]';
+        const dialog = '[role="dialog"]';
+        const depth = 'input[name="treadDepthMm"]';
+        const pressure = 'input[name="pressurePsi"]';
+        await page.waitForSelector(tyre);
+        await page.tap('a[href="#tyres-wheels"]');
+        await page.waitForFunction(
+            () =>
+                window.location.hash === '#tyres-wheels' &&
+                document.getElementById('tyres-wheels')!.getBoundingClientRect().top < 40,
+        );
+        const targets = await page.$eval(
+            '#tyres-wheels svg',
+            (svg, parts) => {
+                const matrix = (svg as SVGSVGElement).getScreenCTM()!;
+                return parts.map(({ x, y }) => {
+                    const point = new DOMPoint(x, y).matrixTransform(matrix);
+                    return document.elementFromPoint(point.x, point.y)?.getAttribute('data-tyre');
+                });
+            },
+            tyreParts,
+        );
+        expect(targets).toEqual(tyreParts.map(({ id }) => id));
+        expect(
+            await page.$eval(
+                '#tyres-wheels',
+                (card) => card.getBoundingClientRect().right <= innerWidth,
+            ),
+        ).toBe(true);
+        await page.tap(tyre);
+        await page.locator('input[value="attention"]').click();
+        await click(page, 'Uneven wear');
+        await page.locator(depth).fill('-2');
+        await page.waitForSelector('input[name="treadDepthMm"][aria-invalid="true"]');
+        expect(
+            await page.$eval(dialog, (node) =>
+                Array.from(node.querySelectorAll('button')).some(
+                    (button) => button.textContent === 'Save position' && button.disabled,
+                ),
+            ),
+        ).toBe(true);
+        await page.locator(depth).fill('3,2');
+        await page.locator(pressure).fill('0');
+        await page.type('[role="dialog"] textarea', 'Inner edge');
+        await page.locator('[role="dialog"] input[type="checkbox"]').click();
+        await click(page, 'Save position');
+        await page.waitForSelector(row);
+        expect(await page.$eval(row, (node) => node.textContent)).toContain(
+            'Tread depth 3.2 mm · Pressure 0 PSI',
+        );
+        await page.$eval('[data-tyre="rims"]', (node) => (node as SVGElement).focus());
+        await page.keyboard.press('Enter');
+        await page.locator('input[value="repair_needed"]').click();
+        expect(await page.$(depth)).toBeNull();
+        expect(await page.$(pressure)).toBeNull();
+        expect(await page.$eval(dialog, (node) => node.textContent)).not.toContain('Low tread');
+        await click(page, 'Rim bent');
+        await click(page, 'Save position');
+        await page.waitForSelector('[data-recorded-tyre="rims"]');
+        await page.select('[aria-label="Choose an exterior panel"]', 'bonnet');
+        await page.locator('input[value="original"]').click();
+        await page.locator('[role="dialog"] input[type="checkbox"]').click();
+        await click(page, 'Save panel');
+        await page.waitForSelector('[data-recorded-panel="bonnet"] a');
+        await page.locator('[aria-label="Take photo for Front-left tyre"]').click();
+        await click(page, 'Capture photo');
+        await click(page, 'Use photo');
+        await page.waitForFunction(() =>
+            document.querySelector('[data-recorded-tyre]')?.textContent?.includes('Photo 2'),
+        );
+        const dir = await mkdtemp(resolve(tmpdir(), 'inspecto-tyres-'));
+        try {
+            const file = `${dir}/rim.png` as const;
+            await page.screenshot({ path: file });
+            const [chooser] = await Promise.all([
+                page.waitForFileChooser(),
+                page.locator('[aria-label="Attach photos for Wheel rims"]').click(),
+            ]);
+            await chooser.accept([file]);
+            await page.waitForFunction(() =>
+                document
+                    .querySelector('[data-recorded-tyre="rims"]')
+                    ?.textContent?.includes('Photo 3'),
+            );
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        const { content } = writes[0].reportData;
+        expect(content).toMatchObject({
+            exterior: { marks: [{ part: 'bonnet', photoIds: ['photo'] }] },
+            tyres: {
+                template: 'tyres-v1',
+                marks: [
+                    {
+                        part: 'front-left',
+                        condition: 'attention',
+                        issues: ['Uneven wear'],
+                        treadDepthMm: 3.2,
+                        pressurePsi: 0,
+                        note: 'Inner edge',
+                        photoIds: ['photo', content.photos[1].id],
+                    },
+                    {
+                        part: 'rims',
+                        condition: 'repair_needed',
+                        issues: ['Rim bent'],
+                        photoIds: [content.photos[2].id],
+                    },
+                ],
+            },
+        });
+        await page.reload();
+        await page.waitForSelector(row);
+        await click(page, 'Review report');
+        await page.waitForSelector('#report-1-position-rims');
+        expect(await page.$eval('#report-1-position-rims', (node) => node.textContent)).toContain(
+            '2. Wheel rims',
+        );
+        await page.tap('a[href="#report-1-position-front-left"] path');
+        await page.waitForFunction(() =>
+            document
+                .querySelector(':target')
+                ?.textContent?.includes('Tread depth 3.2 mm · Pressure 0 PSI'),
+        );
+        await click(page, 'Continue editing');
+        await click(page, 'Remove photo');
+        await page.waitForFunction(
+            () =>
+                document.querySelectorAll('[data-recorded-panel] a').length === 0 &&
+                document.querySelectorAll('[data-recorded-tyre="front-left"] a').length === 1,
+        );
+        await page.select('[aria-label="Choose a tyre or wheel"]', 'front-left');
+        await page.waitForSelector(pressure);
+        expect(await page.$eval(pressure, (node) => (node as HTMLInputElement).value)).toBe('0');
+        await page.locator(pressure).fill('35');
+        await click(page, 'Cancel');
+        expect(await page.$eval(row, (node) => node.textContent)).toContain('Pressure 0 PSI');
+        await page.select('[aria-label="Choose a tyre or wheel"]', 'rims');
+        await click(page, 'Clear position');
+        await page.waitForSelector('[data-recorded-tyre="rims"]', { hidden: true });
+        await click(page, 'Save draft');
+        await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+        expect(writes[1].reportData.content).toMatchObject({
+            sections: [{ findings: [{ photoIds: [] }] }],
+            exterior: { marks: [{ part: 'bonnet', photoIds: [] }] },
+            tyres: {
+                marks: [{ part: 'front-left', pressurePsi: 0, photoIds: [content.photos[1].id] }],
+            },
+            photos: [{ id: content.photos[1].id }, { id: content.photos[2].id }],
         });
         expect(errors).toEqual([]);
         await page.close();
