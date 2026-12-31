@@ -1,3 +1,4 @@
+import { packageSchema, type ReportChecklist } from '../domain/reporting/package-schema';
 import { standardChecklist } from '../domain/reporting/standard-checklist';
 import { cabinParts } from '../domain/reporting/cabin-template';
 import { engineParts, engineIssues } from '../domain/reporting/engine-template';
@@ -65,6 +66,7 @@ browserTests('built report editor with stubbed API', () => {
     async function openEditor(
         hold: {
             tyreChecklist?: boolean;
+            checklist?: ReportChecklist;
             upload?: Promise<void>;
             draft?: Promise<void>;
             video?: { url: string; pending: Promise<void> };
@@ -115,6 +117,7 @@ browserTests('built report editor with stubbed API', () => {
             status: 'confirmed',
             vehicle: { make: 'Test', vehicleModel: 'Car', registrationNumber: 'TEST' },
             inspectionType: { name: 'Basic' },
+            reportChecklist: hold.checklist,
             report,
         };
         const writes: { expectedVersion: number; reportData: typeof report }[] = [];
@@ -235,6 +238,150 @@ browserTests('built report editor with stubbed API', () => {
         await click(page, 'Diagrams');
         await page.waitForSelector('#exterior-condition');
     }
+    it('builds a package at phone width, validates sections, and keeps copies inactive', async () => {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(6000);
+        await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        await page.evaluateOnNewDocument(() => {
+            Object.defineProperty(window, 'Stripe', {
+                value: () => ({ _registerWrapper: () => undefined }),
+                configurable: true,
+            });
+            localStorage.setItem('accessToken', 'test-only');
+            localStorage.setItem('role', 'admin');
+        });
+        const writes: unknown[] = [];
+        await page.setRequestInterception(true);
+        page.on('request', (request) => {
+            if (request.method() === 'OPTIONS')
+                return void request.respond({
+                    status: 204,
+                    headers: {
+                        'Access-Control-Allow-Origin': origin,
+                        'Access-Control-Allow-Credentials': 'true',
+                        'Access-Control-Allow-Headers': 'authorization,content-type',
+                        'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
+                    },
+                });
+            if (['fetch', 'xhr'].includes(request.resourceType())) {
+                let data: unknown = [];
+                if (request.url().includes('/inspection-types') && request.method() === 'POST') {
+                    const payload = JSON.parse(request.postData() || '{}');
+                    writes.push(payload);
+                    data = { ...payload, _id: String(writes.length) };
+                }
+                return void request.respond({
+                    status: 200,
+                    contentType: 'application/json',
+                    headers: {
+                        'Access-Control-Allow-Origin': origin,
+                        'Access-Control-Allow-Credentials': 'true',
+                    },
+                    body: JSON.stringify({ data }),
+                });
+            }
+            if (request.url().startsWith(origin)) return void request.continue();
+            void request.respond({ status: 204, body: '' });
+        });
+        const fits = async () =>
+            expect(
+                await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            ).toBe(true);
+        const locked = async () =>
+            page.$$eval('button', (buttons) =>
+                buttons.some((b) => b.textContent === 'Next' && b.disabled),
+            );
+        await page.goto(origin + '/admin/dashboard/inspection-types', {
+            waitUntil: 'networkidle0',
+        });
+        await click(page, 'New inspection type');
+        await page.waitForSelector('#type-name');
+        expect(await locked()).toBe(true);
+        await page.locator('#type-name').fill('Used car');
+        await click(page, '30 min');
+        await page.locator('#features').fill('Cabin and body');
+        await page.locator('#coverage-notes').fill('Visual inspection only');
+        await fits();
+        await next(page, '#section-title');
+        await fits();
+        await click(page, 'Add check');
+        await page.waitForSelector('[aria-label="Check 6 name"]');
+        expect(await locked()).toBe(true);
+        await page.locator('[aria-label="Check 6 name"]').fill('Paint gauge');
+        await page.locator('[aria-label="Require check 6"]').click();
+        await page.locator('[aria-label="Move check 6 up"]').click();
+        await next(page, '#minimum-photos');
+        await fits();
+        await page.locator('#minimum-photos').fill('3');
+        await page.locator('[aria-label="Require photo 1"]').click();
+        await next(page, '#active');
+        await fits();
+        await page.locator('#active').click();
+        await click(page, 'Create type');
+        await page.waitForSelector('[aria-label="Accept bookings for Used car"]');
+        const saved = packageSchema.parse(writes[0]);
+        expect(saved.isActive).toBe(true);
+        expect(saved.reportChecklist).toMatchObject({
+            minimumPhotos: 3,
+            requiredPhotos: ['Front'],
+            coverageNotes: 'Visual inspection only',
+        });
+        expect(saved.reportChecklist?.sections[0].items[4]).toMatchObject({
+            title: 'Paint gauge',
+            required: false,
+        });
+        await click(page, 'Duplicate');
+        await click(page, '4. Review');
+        await click(page, 'Create type');
+        await page.waitForSelector('[aria-label="Accept bookings for Used car copy"]');
+        expect(writes[1]).toMatchObject({
+            name: 'Used car copy',
+            isActive: false,
+            reportChecklist: saved.reportChecklist,
+        });
+        await page.close();
+    }, 30000);
+
+    it('gates review on the booked photo count and mandatory view labels', async () => {
+        const checklist: ReportChecklist = {
+            version: 1,
+            sections: [
+                {
+                    id: 'brakes',
+                    title: 'Brakes',
+                    items: [{ id: 'pads', title: 'Brake pads', required: true }],
+                },
+            ],
+            suggestedPhotos: ['Front', 'Rear'],
+            requiredPhotos: ['Front'],
+            minimumPhotos: 2,
+            coverageNotes: 'Visual inspection only',
+        };
+        const { page, errors } = await openEditor({ checklist });
+        page.setDefaultTimeout(6000);
+        expect(await page.evaluate(() => document.body.textContent)).toContain(
+            'Visual inspection only',
+        );
+        await next(page, '#engine-bay');
+        await next(page, '#edit-section-0');
+        await next(page, '#passedInspection');
+        await page.waitForSelector('#step-issues');
+        const messages = () => page.$eval('#step-issues', (node) => node.textContent);
+        expect(await messages()).toContain('2 photos');
+        expect(await messages()).toContain('Front');
+        await page.locator('[id$=".shot"]').click();
+        await page.locator('[role="option"] ::-p-text(Front)').click();
+        expect(await messages()).not.toContain('Front');
+        await page.locator('#report-camera').click();
+        await click(page, 'Capture photo');
+        await click(page, 'Use photo');
+        await page.waitForSelector('#step-issues', { hidden: true });
+        await click(page, 'Review report');
+        await page.waitForSelector('nav[aria-label="Report sections"]');
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 25000);
+
     it('loads, saves a versioned draft, links evidence, and validates pending findings', async () => {
         const { page, writes, errors } = await openEditor();
         await page.locator('input[id="mileage"]').fill('150');
