@@ -22,6 +22,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import type { TyreReadings } from '@/features/inspection/tyres-template';
+import { tyreYearSchema } from '@/features/inspection/report-tyres';
 import { reportFormSchema, type ReportFormValues } from '@/features/inspection/report-form';
 import type { ReportPhoto } from '@/features/inspection/report-content';
 
@@ -78,6 +79,13 @@ function PartSheet({
     const [pressure, setPressure] = useState(
         mark && 'pressurePsi' in mark ? String(mark.pressurePsi ?? '') : '',
     );
+    const [year, setYear] = useState(
+        mark && 'manufactureYear' in mark ? String(mark.manufactureYear ?? '') : '',
+    );
+    const manufactureYear = year === '' ? null : Number(year);
+    const invalidYear =
+        manufactureYear !== null &&
+        (!/^\d{4}$/.test(year) || !tyreYearSchema.safeParse(manufactureYear).success);
     const treadDepthMm = parseReading(depth);
     const pressurePsi = parseReading(pressure);
     const invalidDepth = treadDepthMm !== undefined && !Number.isFinite(treadDepthMm);
@@ -136,7 +144,7 @@ function PartSheet({
                             <legend className="mb-2 text-sm font-semibold">
                                 Measurements (optional)
                             </legend>
-                            <div className="grid grid-cols-2 gap-3">
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                                 <label className="min-w-0 space-y-1 text-sm">
                                     <span>Tread depth (mm)</span>
                                     <Input
@@ -159,7 +167,33 @@ function PartSheet({
                                         onChange={(e) => setPressure(e.target.value)}
                                     />
                                 </label>
+                                <label className="col-span-2 min-w-0 space-y-1 text-sm sm:col-span-1">
+                                    <span>Manufacture year</span>
+                                    <Input
+                                        name="manufactureYear"
+                                        inputMode="numeric"
+                                        placeholder="YYYY"
+                                        autoComplete="off"
+                                        className="h-11"
+                                        value={year}
+                                        aria-invalid={invalidYear}
+                                        aria-describedby={
+                                            invalidYear ? 'tyre-year-error' : undefined
+                                        }
+                                        onChange={(e) => setYear(e.target.value)}
+                                    />
+                                </label>
                             </div>
+                            {invalidYear && (
+                                <p
+                                    id="tyre-year-error"
+                                    role="alert"
+                                    className="mt-2 text-sm text-destructive"
+                                >
+                                    Enter a four-digit year from 1900 to{' '}
+                                    {new Date().getUTCFullYear()} or leave it blank.
+                                </p>
+                            )}
                             {(invalidDepth || invalidPressure) && (
                                 <p role="alert" className="mt-2 text-sm text-destructive">
                                     Enter a number of zero or more, or leave the reading blank.
@@ -251,7 +285,7 @@ function PartSheet({
                     </Button>
                     <Button
                         type="button"
-                        disabled={!condition || invalidDepth || invalidPressure}
+                        disabled={!condition || invalidDepth || invalidPressure || invalidYear}
                         onClick={() =>
                             condition &&
                             onCommit({
@@ -260,7 +294,9 @@ function PartSheet({
                                 issues,
                                 note: note.trim(),
                                 photoIds,
-                                ...(showReadings ? { treadDepthMm, pressurePsi } : {}),
+                                ...(showReadings
+                                    ? { treadDepthMm, pressurePsi, manufactureYear }
+                                    : {}),
                             })
                         }
                     >

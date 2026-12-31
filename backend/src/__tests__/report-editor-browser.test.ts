@@ -374,6 +374,7 @@ browserTests('built report editor with stubbed API', () => {
         const dialog = '[role="dialog"]';
         const depth = 'input[name="treadDepthMm"]';
         const pressure = 'input[name="pressurePsi"]';
+        const year = 'input[name="manufactureYear"]';
         await page.waitForSelector(tyre);
         await page.tap('a[href="#tyres-wheels"]');
         await page.waitForFunction(
@@ -413,18 +414,28 @@ browserTests('built report editor with stubbed API', () => {
         ).toBe(true);
         await page.locator(depth).fill('3,2');
         await page.locator(pressure).fill('0');
+        await page.locator(year).fill('2099');
+        await page.waitForSelector('#tyre-year-error');
+        expect(
+            await page.$$eval('[role="dialog"] button:disabled', (buttons) =>
+                buttons.some((button) => button.textContent === 'Save position'),
+            ),
+        ).toBe(true);
+        await page.locator(year).fill('2023');
+        await page.waitForSelector('#tyre-year-error', { hidden: true });
         await page.type('[role="dialog"] textarea', 'Inner edge');
         await page.locator('[role="dialog"] input[type="checkbox"]').click();
         await click(page, 'Save position');
         await page.waitForSelector(row);
         expect(await page.$eval(row, (node) => node.textContent)).toContain(
-            'Tread depth 3.2 mm · Pressure 0 PSI',
+            'Tread depth 3.2 mm · Pressure 0 PSI · Manufacture year 2023',
         );
         await page.$eval('[data-tyre="rims"]', (node) => (node as SVGElement).focus());
         await page.keyboard.press('Enter');
         await page.locator('input[value="repair_needed"]').click();
         expect(await page.$(depth)).toBeNull();
         expect(await page.$(pressure)).toBeNull();
+        expect(await page.$(year)).toBeNull();
         expect(await page.$eval(dialog, (node) => node.textContent)).not.toContain('Low tread');
         await click(page, 'Rim bent');
         await click(page, 'Save position');
@@ -471,6 +482,7 @@ browserTests('built report editor with stubbed API', () => {
                         issues: ['Uneven wear'],
                         treadDepthMm: 3.2,
                         pressurePsi: 0,
+                        manufactureYear: 2023,
                         note: 'Inner edge',
                         photoIds: ['photo', content.photos[1].id],
                     },
@@ -494,7 +506,9 @@ browserTests('built report editor with stubbed API', () => {
         await page.waitForFunction(() =>
             document
                 .querySelector(':target')
-                ?.textContent?.includes('Tread depth 3.2 mm · Pressure 0 PSI'),
+                ?.textContent?.includes(
+                    'Tread depth 3.2 mm · Pressure 0 PSI · Manufacture year 2023',
+                ),
         );
         await returnToDiagrams(page);
         await click(page, 'Remove photo');
@@ -506,9 +520,28 @@ browserTests('built report editor with stubbed API', () => {
         await page.select('[aria-label="Choose a tyre or wheel"]', 'front-left');
         await page.waitForSelector(pressure);
         expect(await page.$eval(pressure, (node) => (node as HTMLInputElement).value)).toBe('0');
+        expect(await page.$eval(year, (node) => (node as HTMLInputElement).value)).toBe('2023');
         await page.locator(pressure).fill('35');
+        await page.locator(year).fill('2024');
         await click(page, 'Cancel');
+        await page.waitForSelector(dialog, { hidden: true });
         expect(await page.$eval(row, (node) => node.textContent)).toContain('Pressure 0 PSI');
+        expect(await page.$eval(row, (node) => node.textContent)).toContain(
+            'Manufacture year 2023',
+        );
+        await page.select('[aria-label="Choose a tyre or wheel"]', 'front-left');
+        await page.locator(year).click();
+        await page.keyboard.press('End');
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('Home');
+        await page.keyboard.up('Shift');
+        await page.keyboard.press('Backspace');
+        await page.waitForSelector('input[name="manufactureYear"]:placeholder-shown');
+        await click(page, 'Save position');
+        await page.waitForFunction(() => {
+            const tyre = document.querySelector('[data-recorded-tyre="front-left"]');
+            return tyre && !tyre.textContent?.includes('Manufacture year');
+        });
         await page.select('[aria-label="Choose a tyre or wheel"]', 'rims');
         await click(page, 'Clear position');
         await page.waitForSelector('[data-recorded-tyre="rims"]', { hidden: true });
@@ -518,7 +551,14 @@ browserTests('built report editor with stubbed API', () => {
             sections: [{ findings: [{ photoIds: [] }] }],
             exterior: { marks: [{ part: 'bonnet', photoIds: [] }] },
             tyres: {
-                marks: [{ part: 'front-left', pressurePsi: 0, photoIds: [content.photos[1].id] }],
+                marks: [
+                    {
+                        part: 'front-left',
+                        pressurePsi: 0,
+                        manufactureYear: null,
+                        photoIds: [content.photos[1].id],
+                    },
+                ],
             },
             photos: [{ id: content.photos[1].id }, { id: content.photos[2].id }],
         });
