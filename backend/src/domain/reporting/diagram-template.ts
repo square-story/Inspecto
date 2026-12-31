@@ -96,8 +96,7 @@ export const cabinTemplate = {
     id: 'interior-cabin',
     picker: 'Choose a cabin area',
     jumpLabel: 'Interior & cabin',
-    description:
-        'Seats are labelled by occupant role. Both door trims share one entry.',
+    description: 'Seats are labelled by occupant role. Both door trims share one entry.',
     parts: cabinParts,
     details: cabinDetails,
     conditions: mechanicalConditions,
@@ -137,7 +136,9 @@ export function diagramScene(template: DiagramTemplate, marks: readonly DiagramM
                       part,
                       mark,
                       readings:
-                          'treadDepthMm' in mark || 'pressurePsi' in mark
+                          'treadDepthMm' in mark ||
+                          'pressurePsi' in mark ||
+                          'manufactureYear' in mark
                               ? tyreReadingText(mark)
                               : '',
                   },

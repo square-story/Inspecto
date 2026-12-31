@@ -30,7 +30,7 @@ describe('tyres and wheels contract', () => {
     (existsSync(frontend) ? it : it.skip)(
         'ships identical tyre geometry and diagram settings in both builds',
         () => {
-            for (const file of ['tyres-template.ts', 'diagram-template.ts']) {
+            for (const file of ['tyres-template.ts', 'report-tyres.ts', 'diagram-template.ts']) {
                 const body = (path: string) => readFileSync(path, 'utf8').split('\n').slice(1);
                 expect(body(resolve(frontend, 'features/inspection', file))).toEqual(
                     body(resolve(__dirname, '../domain/reporting', file)),
@@ -54,7 +54,48 @@ describe('tyres and wheels contract', () => {
         expect(wheels.rows[0].readings).toBe('Tread depth 3.2 mm · Pressure 0 PSI');
         expect(wheels.rows[1].readings).toBe('');
     });
+    it('shows the manufacture year independently on each tyre including the spare', () => {
+        const marks = tyreParts
+            .filter(({ id }) => id !== 'rims')
+            .map(({ id }, i) => ({
+                part: id,
+                condition: 'ok',
+                issues: [],
+                photoIds: [],
+                manufactureYear: 2020 + i,
+            }));
+        const valid = reportContentSchema.parse({ ...base, tyres: { ...tyres, marks } });
+        expect(reportDiagrams(valid)[0].rows.map((row) => row.readings)).toEqual([
+            'Manufacture year 2020',
+            'Manufacture year 2021',
+            'Manufacture year 2022',
+            'Manufacture year 2023',
+            'Manufacture year 2024',
+        ]);
+    });
+    it('preserves years omitted by older editors and allows an explicit clear', () => {
+        const withYear = (manufactureYear: number | null) => ({
+            content: { ...content, tyres: { ...tyres, marks: [{ ...mark, manufactureYear }] } },
+        });
+        const year = new Date().getUTCFullYear();
+        const saved = prepareReportWrite(withYear(year), true);
+        const retained = prepareReportWrite({ content }, true, saved);
+        expect(retained.content?.tyres?.marks[0].manufactureYear).toBe(year);
+        const cleared = prepareReportWrite(withYear(null), true, retained);
+        expect(cleared.content?.tyres?.marks[0].manufactureYear).toBeNull();
+    });
     it.each([
+        { manufactureYear: '2023' },
+        { manufactureYear: 24 },
+        { manufactureYear: 2023.5 },
+        { manufactureYear: new Date().getUTCFullYear() + 1 },
+        {
+            part: 'rims',
+            treadDepthMm: undefined,
+            pressurePsi: undefined,
+            issues: [],
+            manufactureYear: 2024,
+        },
         { part: 'unknown' },
         { condition: 'pass' },
         { issues: ['Dent'] },

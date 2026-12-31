@@ -127,7 +127,7 @@ integration('report MongoDB transactions (isolated local replica set)', () => {
                 template: 'tyres-v1',
                 marks: [{
                     part: 'rear-left', condition: 'attention', issues: ['Low tread'],
-                    pressurePsi: 30.5, treadDepthMm: 2, photoIds: ['detail'],
+                    pressurePsi: 30.5, treadDepthMm: 2, manufactureYear: 2024, photoIds: ['detail'],
                 }],
             },
             exterior: {

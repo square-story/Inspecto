@@ -46,6 +46,7 @@ export type TyrePart = (typeof tyreParts)[number]['id'];
 export interface TyreReadings {
     treadDepthMm?: number;
     pressurePsi?: number;
+    manufactureYear?: number | null;
 }
 export interface TyreMark extends TyreReadings {
     part: TyrePart;
@@ -62,6 +63,7 @@ export function tyreReadingText(mark: TyreReadings) {
     return [
         mark.treadDepthMm !== undefined ? `Tread depth ${mark.treadDepthMm} mm` : '',
         mark.pressurePsi !== undefined ? `Pressure ${mark.pressurePsi} PSI` : '',
+        mark.manufactureYear ? `Manufacture year ${mark.manufactureYear}` : '',
     ]
         .filter(Boolean)
         .join(' · ');

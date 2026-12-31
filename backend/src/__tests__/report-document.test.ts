@@ -115,6 +115,7 @@ describe('report delivery', () => {
                     issues: ['Uneven wear'],
                     treadDepthMm: 3.2,
                     pressurePsi: 0,
+                    manufactureYear: 2022,
                     note: '<strong>Inside</strong>',
                     photoIds: ['photo'],
                 },
@@ -124,7 +125,7 @@ describe('report delivery', () => {
         expect(html).toContain('Tyres &amp; Wheels · 2 of 6 positions recorded');
         expect(html).toContain('1. Front-left tyre · Attention');
         expect(html).toContain('2. Wheel rims · Repair needed');
-        expect(html).toContain('Tread depth 3.2 mm · Pressure 0 PSI');
+        expect(html).toContain('Tread depth 3.2 mm · Pressure 0 PSI · Manufacture year 2022');
         expect(html).toContain('&lt;strong&gt;Inside&lt;/strong&gt;');
         expect(html).toContain('Photo 1 · Pad evidence');
         expect(html).not.toContain('General photo evidence');

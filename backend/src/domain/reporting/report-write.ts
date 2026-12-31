@@ -53,6 +53,16 @@ export function prepareReportWrite(
     // An omitted diagram belongs to an older editor. Only explicit empty marks clear it.
     let content = data.content ?? existing?.content;
     if (data.content && existing?.content) {
+        // Older editors strip unknown fields when resaving a mark. A deliberate clear sends null.
+        const previousTyres = existing.content.tyres?.marks;
+        if (previousTyres && data.content.tyres) {
+            for (const mark of data.content.tyres.marks) {
+                if (mark.manufactureYear !== undefined) continue;
+                const previous = previousTyres.find((item) => item.part === mark.part);
+                if (previous?.manufactureYear)
+                    mark.manufactureYear = previous.manufactureYear;
+            }
+        }
         const missing = diagramKinds.filter(
             (key) => !data.content?.[key] && existing.content?.[key]?.marks.length,
         );
