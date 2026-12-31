@@ -384,7 +384,12 @@ browserTests('built report editor with stubbed API', () => {
         await page.locator('input[name="manufactureYear"]').fill('2021');
         await click(page, 'Save position');
         await page.waitForSelector('[aria-label="Manufacture year for Spare tyre: 2021"]');
+        await page.waitForSelector('[aria-label="Attach photos for Spare tyre"]');
+        await page.locator('[aria-label="Take photo for Spare tyre"]').click();
+        await click(page, 'Capture photo');
+        await click(page, 'Use photo');
         await click(page, 'Previous');
+        await page.waitForSelector('[data-recorded-tyre="spare"] a');
         await page.waitForSelector('[data-recorded-tyre="spare"]');
         expect(
             await page.$eval('[data-recorded-tyre="spare"]', (row) => row.textContent),

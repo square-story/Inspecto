@@ -502,6 +502,12 @@ export default function InspectionReportPage() {
                                         <TyreYearTable
                                             disabled={readOnly || saving || conflict}
                                             pending={uploadsPending || videoPending}
+                                            onPhoto={(part, mode) =>
+                                                evidence.current?.open(
+                                                    { kind: 'tyres', part },
+                                                    mode,
+                                                )
+                                            }
                                             onEditing={setDiagramOpen}
                                         />
                                     )}

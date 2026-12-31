@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { Camera, Paperclip, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
@@ -310,6 +310,7 @@ function PartSheet({
 }
 
 type EditingProps = {
+    onPhoto: (part: Part, mode: 'camera' | 'attach') => void;
     disabled: boolean;
     pending: boolean;
     onEditing: (editing: boolean) => void;
@@ -317,7 +318,7 @@ type EditingProps = {
 
 function useDiagramEditor(
     template: DiagramTemplate,
-    { disabled, pending, onEditing }: EditingProps,
+    { disabled, pending, onEditing }: Omit<EditingProps, 'onPhoto'>,
 ) {
     const { control, setValue } = useFormContext<ReportFormValues>();
     const marks = useWatch({ control, name: `content.${template.kind}` as const })?.marks ?? [];
@@ -382,8 +383,43 @@ function useDiagramEditor(
     return { scene, marks, photos, locked, open, sheet };
 }
 
+function PartPhotoActions({
+    part,
+    disabled,
+    onPhoto,
+}: Pick<EditingProps, 'disabled' | 'onPhoto'> & { part: { id: Part; label: string } }) {
+    return (
+        <div className="flex flex-wrap gap-2">
+            <Button
+                type="button"
+                size="sm"
+                className="min-h-11"
+                variant="outline"
+                disabled={disabled}
+                aria-label={`Take photo for ${part.label}`}
+                onClick={() => onPhoto(part.id, 'camera')}
+            >
+                <Camera />
+                Take photo
+            </Button>
+            <Button
+                type="button"
+                size="sm"
+                className="min-h-11"
+                variant="outline"
+                disabled={disabled}
+                aria-label={`Attach photos for ${part.label}`}
+                onClick={() => onPhoto(part.id, 'attach')}
+            >
+                <Paperclip />
+                Attach photos
+            </Button>
+        </div>
+    );
+}
+
 export function TyreYearTable(props: EditingProps) {
-    const { scene, locked, open, sheet } = useDiagramEditor(tyresTemplate, props);
+    const { scene, photos, locked, open, sheet } = useDiagramEditor(tyresTemplate, props);
     return (
         <Card className="min-w-0 p-4">
             <table className="w-full text-left text-sm">
@@ -405,23 +441,36 @@ export function TyreYearTable(props: EditingProps) {
                             const year =
                                 mark && 'manufactureYear' in mark ? mark.manufactureYear : null;
                             return (
-                                <tr key={id} className="border-t">
-                                    <th scope="row" className="font-medium">
-                                        {label}
-                                    </th>
-                                    <td className="text-right">
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            className="min-h-11 tabular-nums"
-                                            disabled={locked}
-                                            aria-label={`Manufacture year for ${label}: ${year ?? 'Add'}`}
-                                            onClick={() => open(id)}
-                                        >
-                                            {year ?? 'Add'} <Pencil aria-hidden />
-                                        </Button>
-                                    </td>
-                                </tr>
+                                <Fragment key={id}>
+                                    <tr className="border-t">
+                                        <th scope="row" className="font-medium">
+                                            {label}
+                                        </th>
+                                        <td className="text-right">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                className="min-h-11 tabular-nums"
+                                                disabled={locked}
+                                                aria-label={`Manufacture year for ${label}: ${year ?? 'Add'}`}
+                                                onClick={() => open(id)}
+                                            >
+                                                {year ?? 'Add'} <Pencil aria-hidden />
+                                            </Button>
+                                        </td>
+                                    </tr>
+                                    {mark && (
+                                        <tr>
+                                            <td colSpan={2} className="pb-2">
+                                                <PartPhotoActions
+                                                    part={{ id, label }}
+                                                    disabled={locked || photos.length >= 100}
+                                                    onPhoto={props.onPhoto}
+                                                />
+                                            </td>
+                                        </tr>
+                                    )}
+                                </Fragment>
                             );
                         })}
                 </tbody>
@@ -437,7 +486,6 @@ export function DiagramEditor({
     ...props
 }: EditingProps & {
     template: DiagramTemplate;
-    onPhoto: (part: Part, mode: 'camera' | 'attach') => void;
 }) {
     const { scene, marks, photos, locked, open, sheet } = useDiagramEditor(template, props);
     const { rows } = scene;
@@ -558,32 +606,11 @@ export function DiagramEditor({
                                         )}
                                     </div>
                                 )}
-                                <div className="flex flex-wrap gap-2">
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        className="min-h-11"
-                                        variant="outline"
-                                        disabled={locked || photos.length >= 100}
-                                        aria-label={`Take photo for ${part.label}`}
-                                        onClick={() => onPhoto(part.id, 'camera')}
-                                    >
-                                        <Camera />
-                                        Take photo
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        className="min-h-11"
-                                        variant="outline"
-                                        disabled={locked || photos.length >= 100}
-                                        aria-label={`Attach photos for ${part.label}`}
-                                        onClick={() => onPhoto(part.id, 'attach')}
-                                    >
-                                        <Paperclip />
-                                        Attach photos
-                                    </Button>
-                                </div>
+                                <PartPhotoActions
+                                    part={part}
+                                    disabled={locked || photos.length >= 100}
+                                    onPhoto={onPhoto}
+                                />
                             </li>
                         ))}
                     </ol>
