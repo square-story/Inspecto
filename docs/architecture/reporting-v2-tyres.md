@@ -107,3 +107,9 @@ In the standard Tyres and wheels checklist, select **Add** or the year in the ma
 The table uses the stable `section-tires` identifier shared by standard and legacy checklists. Custom packages with different section IDs can always use **Diagrams → Tyres & Wheels**. Both entry points use `content.tyres.marks[].manufactureYear`. The shared scene prints a year even when pressure and tread depth are absent. A year never sets the condition automatically.
 
 Deploy the API first. Older editors can omit the year when resaving an existing position. The server retains the previously stored year by part ID in that case. An explicit `null` clears the value. No data migration or vehicle update is required.
+
+Once a position is recorded, **Take photo** and **Attach photos** appear below its year in the checklist. These buttons and the diagram use the same photo queue and tyre position ID. Photograph the sidewall to document a visible year.
+
+The 390 × 844 Chromium check added a year to the spare from the checklist, captured a simulated photo, revisited the diagram and reloaded the saved checklist. The front-left tyre check exercised a future year, cancel, clear and review. PDFKit read five manufacture years from a three-page A4 sample, including the spare with no tread or pressure reading.
+
+At `8fc9156`, both TypeScript checks, the production frontend build, changed-file lint and all 126 tests in 13 suites passed. The browser tests used simulated devices and storage.
