@@ -2,6 +2,8 @@
 
 ## Reporting system
 
+[Inspection type builder and reporting V2 release](architecture/reporting-v2-release.md) connects admin setup, booking snapshots, guided inspections, media, customer delivery and rollback.
+
 [Reporting V2 architecture and exterior condition workflow](architecture/reporting-v2.md) covers the first visual inspection feature, its data contract, verification and later phases.
 
 Start with the [reporting release architecture and rollout guide](architecture/reporting-release.md) for release scope, data flow, deployment checks, failure recovery and rollback.
