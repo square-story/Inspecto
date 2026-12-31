@@ -1,3 +1,4 @@
+import { photoRequirements, type ReportChecklist } from '@/features/inspection/package-schema';
 import {
     diagramKinds,
     type DiagramTemplate,
@@ -31,11 +32,15 @@ interface UploadEntry {
 }
 export const ReportEvidenceEditor = forwardRef<
     ReportEvidenceHandle,
-    { suggestedPhotos?: string[]; onPendingChange: (pending: boolean) => void }
->(function ReportEvidenceEditor({ onPendingChange, suggestedPhotos }, ref) {
+    { checklist?: ReportChecklist; onPendingChange: (pending: boolean) => void }
+>(function ReportEvidenceEditor({ onPendingChange, checklist }, ref) {
     const { control, getValues, setValue } = useFormContext<ReportFormValues>();
     const photos = useFieldArray({ control, name: 'content.photos', keyName: 'fieldKey' });
     const values = useWatch({ control, name: 'content.photos' });
+    const suggestedPhotos = checklist?.suggestedPhotos;
+    const { minimum, missing } = checklist
+        ? photoRequirements(checklist, values)
+        : { minimum: 1, missing: [] };
     const [cameraOpen, setCameraOpen] = useState(false);
     const attach = useRef<HTMLInputElement>(null);
     const target = useRef<EvidenceTarget>();
@@ -172,6 +177,7 @@ export const ReportEvidenceEditor = forwardRef<
     return (
         <section
             id="photo-evidence"
+            tabIndex={-1}
             className="flex min-w-0 flex-col gap-4"
             aria-label="Photo evidence"
         >
@@ -196,21 +202,26 @@ export const ReportEvidenceEditor = forwardRef<
                 }}
             />
             <h2>Photo evidence ({photos.fields.length}/100)</h2>
-            <p>
-                Suggested coverage:{' '}
-                {(
-                    suggestedPhotos ?? [
-                        'Front',
-                        'Rear',
-                        'Both sides',
-                        'Dashboard',
-                        'Odometer',
-                        'Engine bay',
-                        'Each tire',
-                    ]
-                ).join(', ')}
-                . Link relevant photos to findings below.
-            </p>
+            <div className="rounded-lg border p-3 text-sm" role="status">
+                <strong>
+                    Minimum photos · {values.length}/{minimum}
+                </strong>
+                {missing.length > 0 && (
+                    <p>
+                        Choose a photo view below each uploaded image. Still required ·{' '}
+                        {missing.join(', ')}
+                    </p>
+                )}
+                {!!checklist?.requiredPhotos?.length && !missing.length && (
+                    <p>All required views labelled.</p>
+                )}
+                {!checklist && (
+                    <p>
+                        Suggested views include the front, rear, sides, dashboard, odometer, engine
+                        bay and tyres.
+                    </p>
+                )}
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
                 <Button
                     type="button"
@@ -240,15 +251,15 @@ export const ReportEvidenceEditor = forwardRef<
                     />
                 </div>
             </div>
-            {suggestedPhotos && (
+            {!!suggestedPhotos?.length && (
                 <p>
-                    Photo coverage:{' '}
+                    Suggested views covered ·{' '}
                     {
                         suggestedPhotos.filter((shot) =>
                             values.some((photo) => photo.shot === shot),
                         ).length
                     }
-                    /{suggestedPhotos.length}. Missing:{' '}
+                    /{suggestedPhotos.length}. Remaining ·{' '}
                     {suggestedPhotos
                         .filter((shot) => !values.some((photo) => photo.shot === shot))
                         .join(', ') || 'None'}
@@ -393,8 +404,13 @@ export const ReportEvidenceEditor = forwardRef<
                             {suggestedPhotos?.length ? (
                                 <ReportSelect
                                     name={`content.photos.${index}.shot`}
-                                    label="Suggested shot"
-                                    options={suggestedPhotos.map((shot) => [shot, shot])}
+                                    label="Photo view"
+                                    options={suggestedPhotos.map((shot) => [
+                                        shot,
+                                        checklist?.requiredPhotos?.includes(shot)
+                                            ? shot + ' (required)'
+                                            : shot,
+                                    ])}
                                 />
                             ) : null}
                             <ReportTextField

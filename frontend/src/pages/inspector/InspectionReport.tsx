@@ -408,6 +408,25 @@ export default function InspectionReportPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
+                    {inspection.reportChecklist && (
+                        <div className="mb-3 rounded-lg bg-muted p-3 text-sm">
+                            <strong>
+                                {inspection.inspectionType?.name} ·{' '}
+                                {inspection.reportChecklist.sections.length} sections ·{' '}
+                                {
+                                    inspection.reportChecklist.sections
+                                        .flatMap((section) => section.items)
+                                        .filter((item) => item.required).length
+                                }{' '}
+                                required checks
+                            </strong>
+                            {inspection.reportChecklist.coverageNotes && (
+                                <p className="whitespace-pre-line break-words">
+                                    {inspection.reportChecklist.coverageNotes}
+                                </p>
+                            )}
+                        </div>
+                    )}
                     <p role="status" aria-live="polite">
                         {saveMessage}
                     </p>
@@ -559,7 +578,7 @@ export default function InspectionReportPage() {
                                 )}
                                 <ReportEvidenceEditor
                                     ref={evidence}
-                                    suggestedPhotos={inspection.reportChecklist?.suggestedPhotos}
+                                    checklist={inspection.reportChecklist}
                                     onPendingChange={setPendingUploads}
                                 />
                                 <ReportVideoEditor

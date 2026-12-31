@@ -1,3 +1,4 @@
+import { photoRequirements } from './package-schema';
 import {
     completionIssues,
     reportFormSchema,
@@ -41,6 +42,19 @@ export function reportSteps(values: ReportFormValues, checklist?: ReportChecklis
             step.issues.push(issue);
     };
     completionIssues(values).forEach(add);
+    if (checklist) {
+        const { minimum, missing } = photoRequirements(checklist, content.photos);
+        if (content.photos.length > 0 && content.photos.length < minimum)
+            add({
+                message: `Attach at least ${minimum} photos. You have ${content.photos.length}.`,
+                target: 'report-attach',
+            });
+        if (missing.length)
+            add({
+                message: 'Label required photos for ' + missing.join(', '),
+                target: 'photo-evidence',
+            });
+    }
     const parsed = reportFormSchema.safeParse(values);
     if (!parsed.success)
         for (const issue of parsed.error.issues) {
