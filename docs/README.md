@@ -15,7 +15,7 @@ Implementation notes:
 - [Reporting V2 · Tyres & Wheels](architecture/reporting-v2-tyres.md)
 - [Inspector editor and evidence uploads](architecture/reporting-editor.md)
 - [PDF and customer report delivery](architecture/reporting-delivery.md)
-- [Inspection-type checklist snapshots](architecture/reporting-checklists.md)
+- [Inspection type setup and booking snapshots](architecture/reporting-checklists.md)
 - [Controlled report corrections](architecture/reporting-revisions.md)
 - [Annotations and damage maps](architecture/reporting-visual-evidence.md)
 
