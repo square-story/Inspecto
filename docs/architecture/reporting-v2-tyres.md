@@ -20,6 +20,7 @@ Use the existing format 2 report and add an optional `content.tyres` object. An 
       "issues": ["Uneven wear"],
       "treadDepthMm": 3.2,
       "pressurePsi": 31.5,
+      "manufactureYear": 2023,
       "note": "Wear concentrated on the inner edge.",
       "photoIds": ["tread-detail"]
     },
@@ -40,6 +41,7 @@ Use the existing format 2 report and add an optional `content.tyres` object. An 
 | Condition | Exactly one of `ok`, `attention`, `repair_needed`, `faulty` per recorded mark. Grey means no mark. |
 | Problems | Low tread, Uneven wear, Cracked, Puncture repair, Rim bent and Rim scratch. Individual positions can identify rim damage. The rims summary only offers Cracked, Rim bent and Rim scratch. |
 | Measurements | Optional finite nonnegative numeric millimetres and PSI on the five tyre positions. Blank is absent. Zero is a real reading. No tyre measurements on the rims summary. |
+| Manufacture year | Optional four-digit integer from 1900 through the current UTC year. Each road tyre and the spare has its own year. The rims summary has none. The vehicle year stays independent. |
 | Notes and evidence | At most 2,000 characters per note. Up to 100 distinct photo IDs per mark within the existing report limits. A single image may support multiple observations. |
 | Identity | One mark per part. Render badges in template order, independently of input order. Never persist display numbers, SVG paths or colours. |
 
@@ -70,7 +72,7 @@ Deploy the updated API before the editor. The previous strict validator cannot a
 
 ### Step 1 · Data and compatibility
 
-The API validates tyre marks in `report-tyres.ts`. The browser mirrors those rules in `report-form.ts`. Run `backend/scripts/sync-diagrams.sh` from the repository root after editing the backend templates. The two apps build separately, so parity tests compare the checked-in copies. The exterior, tyre and transaction suites passed 41 checks, including a MongoDB round trip and correction archive.
+The API and browser share [the tyre schema](../../backend/src/domain/reporting/report-tyres.ts). Run `backend/scripts/sync-diagrams.sh` from the repository root after editing the backend templates or schema. The two apps build separately, so parity tests compare the checked-in copies. The exterior, tyre and transaction suites passed 41 checks, including a MongoDB round trip and correction archive.
 
 ### Step 2 · Server PDF
 
@@ -97,3 +99,11 @@ Before field rollout, use a test booking on a physical phone.
 1. Open the jump bar, select each wheel with one hand and check the orientation against the vehicle. Confirm that the bottom sheet remains usable with the numeric keyboard open.
 2. Photograph a gauge at one position. Attach a rim close-up from the phone gallery. Confirm both upload to the configured media account. Reopen the draft on another device and match each image to its position.
 3. Publish the test report. Compare the customer view and downloaded PDF with the gauge reading, numbered badge and photo. Start a correction and verify that the previous PDF and published observations remain accessible until the replacement is published.
+
+### Step 6 · Manufacture year per tyre
+
+In the standard Tyres and wheels checklist, select **Add** or the year in the manufacture year column. The diagram and checklist open the same position editor. Select a condition, enter the four-digit year and save the position. Leave it blank if unreadable. Clearing the year retains pressure, tread depth, notes and photographs. **Clear position** removes the entire mark. The checklist assessment remains independent.
+
+The table uses the stable `section-tires` identifier shared by standard and legacy checklists. Custom packages with different section IDs can always use **Diagrams → Tyres & Wheels**. Both entry points use `content.tyres.marks[].manufactureYear`. The shared scene prints a year even when pressure and tread depth are absent. A year never sets the condition automatically.
+
+Deploy the API first. Older editors can omit the year when resaving an existing position. The server retains the previously stored year by part ID in that case. An explicit `null` clears the value. No data migration or vehicle update is required.

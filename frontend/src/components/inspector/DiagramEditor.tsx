@@ -4,6 +4,7 @@ import { Camera, Paperclip, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import {
     diagramScene,
+    tyresTemplate,
     type DiagramMark,
     type DiagramTemplate,
     type DiagramScene,
@@ -308,26 +309,23 @@ function PartSheet({
     );
 }
 
-export function DiagramEditor({
-    template,
-    disabled,
-    pending,
-    onEditing,
-    onPhoto,
-}: {
-    template: DiagramTemplate;
+type EditingProps = {
     disabled: boolean;
     pending: boolean;
     onEditing: (editing: boolean) => void;
-    onPhoto: (part: Part, mode: 'camera' | 'attach') => void;
-}) {
+};
+
+function useDiagramEditor(
+    template: DiagramTemplate,
+    { disabled, pending, onEditing }: EditingProps,
+) {
     const { control, setValue } = useFormContext<ReportFormValues>();
     const marks = useWatch({ control, name: `content.${template.kind}` as const })?.marks ?? [];
     const photos = useWatch({ control, name: 'content.photos' }) ?? [];
     const [selected, setSelected] = useState<Part>();
     const trigger = useRef<Element | null>(null);
     const scene = diagramScene(template, marks);
-    const { rows, palette } = scene;
+    const { palette } = scene;
     const locked = disabled || pending;
     function open(part: Part) {
         if (locked) return;
@@ -358,6 +356,92 @@ export function DiagramEditor({
             mark ? `${label} added to draft` : `${label} cleared. Photos remain in evidence.`,
         );
     }
+    const sheet = selected && (
+        <PartSheet
+            template={template}
+            palette={palette}
+            part={selected}
+            mark={marks.find((mark) => mark.part === selected)}
+            photos={photos}
+            onCommit={commit}
+            onClose={close}
+            restoreFocus={() => {
+                const element = trigger.current;
+                if (
+                    element?.isConnected &&
+                    (element instanceof HTMLElement || element instanceof SVGElement)
+                )
+                    element.focus({ preventScroll: true });
+                else
+                    document
+                        .querySelector<SVGElement>(`#${template.id} [data-part="${selected}"]`)
+                        ?.focus({ preventScroll: true });
+            }}
+        />
+    );
+    return { scene, marks, photos, locked, open, sheet };
+}
+
+export function TyreYearTable(props: EditingProps) {
+    const { scene, locked, open, sheet } = useDiagramEditor(tyresTemplate, props);
+    return (
+        <Card className="min-w-0 p-4">
+            <table className="w-full text-left text-sm">
+                <caption className="pb-2 text-left text-base font-semibold">
+                    Tyre manufacture years
+                </caption>
+                <thead>
+                    <tr className="text-muted-foreground">
+                        <th scope="col">Position</th>
+                        <th scope="col" className="text-right">
+                            Manufacture year
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {scene.parts
+                        .filter((part) => part.id !== 'rims')
+                        .map(({ id, label, mark }) => {
+                            const year =
+                                mark && 'manufactureYear' in mark ? mark.manufactureYear : null;
+                            return (
+                                <tr key={id} className="border-t">
+                                    <th scope="row" className="font-medium">
+                                        {label}
+                                    </th>
+                                    <td className="text-right">
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            className="min-h-11 tabular-nums"
+                                            disabled={locked}
+                                            aria-label={`Manufacture year for ${label}: ${year ?? 'Add'}`}
+                                            onClick={() => open(id)}
+                                        >
+                                            {year ?? 'Add'} <Pencil aria-hidden />
+                                        </Button>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                </tbody>
+            </table>
+            {sheet}
+        </Card>
+    );
+}
+
+export function DiagramEditor({
+    template,
+    onPhoto,
+    ...props
+}: EditingProps & {
+    template: DiagramTemplate;
+    onPhoto: (part: Part, mode: 'camera' | 'attach') => void;
+}) {
+    const { scene, marks, photos, locked, open, sheet } = useDiagramEditor(template, props);
+    const { rows } = scene;
+    const { pending } = props;
     return (
         <Card id={template.id} className="min-w-0 scroll-mt-4">
             <CardHeader className="p-4 sm:p-6">
@@ -505,31 +589,7 @@ export function DiagramEditor({
                     </ol>
                 </div>
             </CardContent>
-            {selected && (
-                <PartSheet
-                    template={template}
-                    palette={palette}
-                    part={selected}
-                    mark={marks.find((mark) => mark.part === selected)}
-                    photos={photos}
-                    onCommit={commit}
-                    onClose={close}
-                    restoreFocus={() => {
-                        const element = trigger.current;
-                        if (
-                            element?.isConnected &&
-                            (element instanceof HTMLElement || element instanceof SVGElement)
-                        )
-                            element.focus({ preventScroll: true });
-                        else
-                            document
-                                .querySelector<SVGElement>(
-                                    `#${template.id} [data-part="${selected}"]`,
-                                )
-                                ?.focus({ preventScroll: true });
-                    }}
-                />
-            )}
+            {sheet}
         </Card>
     );
 }

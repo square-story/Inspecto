@@ -64,6 +64,7 @@ browserTests('built report editor with stubbed API', () => {
     });
     async function openEditor(
         hold: {
+            tyreChecklist?: boolean;
             upload?: Promise<void>;
             draft?: Promise<void>;
             video?: { url: string; pending: Promise<void> };
@@ -91,12 +92,12 @@ browserTests('built report editor with stubbed API', () => {
             content: {
                 sections: [
                     {
-                        id: 'brakes',
-                        title: 'Brakes',
+                        id: hold.tyreChecklist ? 'section-tires' : 'brakes',
+                        title: hold.tyreChecklist ? 'Tyres and wheels' : 'Brakes',
                         findings: [
                             {
-                                id: 'pads',
-                                title: 'Brake pads',
+                                id: hold.tyreChecklist ? 'check-tires-5' : 'pads',
+                                title: hold.tyreChecklist ? 'Spare tyre and tools' : 'Brake pads',
                                 outcome: 'assessed',
                                 condition: 'good',
                                 photoIds: ['photo'],
@@ -363,6 +364,37 @@ browserTests('built report editor with stubbed API', () => {
         expect(errors).toEqual([]);
         await page.close();
     }, 30000);
+
+    it('edits the spare year from the tyre checklist and shares it with the diagram', async () => {
+        const { page, errors } = await openEditor({ tyreChecklist: true });
+        page.setDefaultTimeout(7000);
+        await page.setViewport({ width: 390, height: 844, hasTouch: true, isMobile: true });
+        await next(page, '#tyres-wheels');
+        await next(page, '#edit-section-0');
+        expect(
+            await page.$$eval(
+                '[aria-label^="Manufacture year for"]',
+                (buttons) =>
+                    buttons.filter((button) => button.getBoundingClientRect().right <= innerWidth)
+                        .length,
+            ),
+        ).toBe(5);
+        await page.locator('[aria-label="Manufacture year for Spare tyre: Add"]').click();
+        await page.locator('input[value="ok"]').click();
+        await page.locator('input[name="manufactureYear"]').fill('2021');
+        await click(page, 'Save position');
+        await page.waitForSelector('[aria-label="Manufacture year for Spare tyre: 2021"]');
+        await click(page, 'Previous');
+        await page.waitForSelector('[data-recorded-tyre="spare"]');
+        expect(
+            await page.$eval('[data-recorded-tyre="spare"]', (row) => row.textContent),
+        ).toContain('Manufacture year 2021');
+        await next(page, '#edit-section-0');
+        await page.reload();
+        await page.waitForSelector('[aria-label="Manufacture year for Spare tyre: 2021"]');
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 25000);
 
     it('records tyre readings and rim damage, reviews badges and removes shared evidence', async () => {
         const { page, writes, errors } = await openEditor();

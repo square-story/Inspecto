@@ -2,7 +2,7 @@ import { ReportVideoEditor } from '@/components/inspector/ReportVideoEditor';
 import { reportSteps } from '@/features/inspection/report-steps';
 import { ReportStepBar } from '@/components/inspector/ReportStepBar';
 import { diagramTemplates } from '@/features/inspection/diagram-template';
-import { DiagramEditor } from '@/components/inspector/DiagramEditor';
+import { DiagramEditor, TyreYearTable } from '@/components/inspector/DiagramEditor';
 import { ReportCorrection } from '@/components/inspector/ReportCorrection';
 import { ReportHistory } from '@/components/reports/ReportHistory';
 import { ReportDocument } from '@/components/reports/ReportDocument';
@@ -496,6 +496,15 @@ export default function InspectionReportPage() {
                                         ))}
                                     </>
                                 )}
+                                {active.section !== undefined &&
+                                    live.content.sections[active.section].id ===
+                                        'section-tires' && (
+                                        <TyreYearTable
+                                            disabled={readOnly || saving || conflict}
+                                            pending={uploadsPending || videoPending}
+                                            onEditing={setDiagramOpen}
+                                        />
+                                    )}
                                 {active.section !== undefined && (
                                     <ReportSectionEditor
                                         key={active.key}
