@@ -1,479 +1,266 @@
-import { ChecklistEditor } from "@/components/inspector/ChecklistEditor";
-import { checklistSchema, defaultChecklist } from "@/features/inspection/report-checklist";
-"use client"
-
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { useEffect, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { toast } from 'sonner';
+import { Copy, Pencil, Plus, Trash2, Clock3, ListChecks, Camera } from 'lucide-react';
+import type { AppDispatch, RootState } from '@/store';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog"
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
-import { Input } from "@/components/ui/input"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Switch } from "@/components/ui/switch"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { TagsInput } from "@/components/ui/tags-input"
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+    CardFooter,
+    CardDescription,
+} from '@/components/ui/card';
+import { InspectionTypeEditor } from '@/components/admin/InspectionTypeEditor';
+import { rupees, type PackageDetails } from '@/components/InspectionTypeCard';
+import { defaultChecklist } from '@/features/inspection/report-checklist';
+import { photoRequirements } from '@/features/inspection/package-schema';
 import {
     createInspectionType,
+    updateInspectionType,
     deleteInspectionType,
     featchAllInspectionTypes,
     type InspectionType,
-    toggleInspectionTypeStatus,
-    updateInspectionType,
-} from "@/features/inspectionType/inspectionTypeSlice"
-import type { AppDispatch, RootState } from "@/store"
-import { zodResolver } from "@hookform/resolvers/zod"
-import { useConfirm } from "@omit/react-confirm-dialog"
-import { Pencil, Plus, Trash } from "lucide-react"
-import { useEffect, useState } from "react"
-import { useForm } from "react-hook-form"
-import { useDispatch, useSelector } from "react-redux"
-import { toast } from "sonner"
-import { z } from "zod"
+} from '@/features/inspectionType/inspectionTypeSlice';
 
-// Full schema for creating new inspection types
-const inspectionTypeCreateSchema = z.object({
-    reportChecklist: checklistSchema.optional(),
-    name: z
-        .string()
-        .min(2, { message: "Name must be at least 2 characters." })
-        .max(20, { message: "Name must not be longer than 20 characters." }),
-    price: z.coerce.number().min(50, "minimum value will 50").max(700, "Maximum value will 700"),
-    platformFee: z.coerce.number().min(50, "minimum value will 50").max(700, "Maximum value will 700"),
-    duration: z.string().min(2, { message: "duration will be at least 2 characters" }),
-    features: z.array(z.string()).min(1, { message: "At least one feature is required" }),
-    isActive: z.boolean().default(true),
-})
+type Editor = { source?: InspectionType; copy?: boolean };
 
-// Simplified schema for editing (without name field)
-const inspectionTypeEditSchema = z.object({
-    reportChecklist: checklistSchema.optional(),
-    price: z.coerce.number().min(50, "minimum value will 50").max(700, "Maximum value will 700"),
-    platformFee: z.coerce.number().min(50, "minimum value will 50").max(700, "Maximum value will 700"),
-    duration: z.string().min(2, { message: "duration will be at least 2 characters" }),
-    features: z.array(z.string()).min(1, { message: "At least one feature is required" }),
-})
-
-export type InspectionTypeCreateValues = z.infer<typeof inspectionTypeCreateSchema>
-export type InspectionTypeEditValues = z.infer<typeof inspectionTypeEditSchema>
-
-const defaultCreateValues: InspectionTypeCreateValues = {
-    reportChecklist: defaultChecklist(),
-    name: "",
-    price: 50,
-    platformFee: 50,
-    duration: "",
-    features: [""],
-    isActive: true,
-}
-
-const defaultEditValues: InspectionTypeEditValues = {
-    reportChecklist: defaultChecklist(),
-    price: 50,
-    platformFee: 50,
-    duration: "",
-    features: [""],
-}
-
-const InspectionTypesManagement = () => {
-    const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
-    const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
-    const [currentType, setCurrentType] = useState<InspectionType | null>(null)
-    const confirm = useConfirm()
-
-    // Create form
-    const createForm = useForm<InspectionTypeCreateValues>({
-        resolver: zodResolver(inspectionTypeCreateSchema),
-        defaultValues: defaultCreateValues,
-        mode: "onChange",
-    })
-
-    // Edit form
-    const editForm = useForm<InspectionTypeEditValues>({
-        resolver: zodResolver(inspectionTypeEditSchema),
-        defaultValues: defaultEditValues,
-        mode: "onChange",
-    })
-
-    const dispatch = useDispatch<AppDispatch>()
-    const { inspectionTypes, loading, error } = useSelector((state: RootState) => state.inspectionType)
-
-    // Fetch inspection types on component mount
+export default function InspectionTypesManagement() {
+    const dispatch = useDispatch<AppDispatch>();
+    const {
+        inspectionTypes: types,
+        loading,
+        error,
+    } = useSelector((state: RootState) => state.inspectionType);
+    const [editor, setEditor] = useState<Editor>();
+    const [query, setQuery] = useState('');
+    const [filter, setFilter] = useState('All');
+    const [busy, setBusy] = useState(false);
     useEffect(() => {
-        dispatch(featchAllInspectionTypes())
-    }, [dispatch])
-
-    // Handle create form submission
-    const handleCreateSubmit = async (data: InspectionTypeCreateValues) => {
-        try {
-            await dispatch(createInspectionType(data)).unwrap()
-            toast.success("Inspection type created successfully!")
-            setIsCreateDialogOpen(false)
-            createForm.reset(defaultCreateValues)
-            dispatch(featchAllInspectionTypes()) // Refresh the data
-        } catch (error: any) {
-            toast.error(error.message || "Failed to create inspection type")
-        }
-    }
-
-    // Handle toggle status
-    const handleToggleStatus = async (id: string) => {
-        try {
-            await dispatch(toggleInspectionTypeStatus(id)).unwrap()
-            toast.success("Status updated successfully")
-            dispatch(featchAllInspectionTypes())
-        } catch (error: any) {
-            toast.error(error.message || "Failed to update status")
-        }
-    }
-
-    // Open edit dialog with current type data
-    const handleEditClick = (type: InspectionType) => {
-        setCurrentType(type)
-        editForm.reset({
-            price: type.price,
-            platformFee: type.platformFee,
-            duration: type.duration,
-            features: type.features,
-            reportChecklist: type.reportChecklist ?? defaultChecklist(),
-        })
-        setIsEditDialogOpen(true)
-    }
-
-    // Handle edit form submission
-    const handleEditSubmit = async (data: InspectionTypeEditValues) => {
-        if (!currentType?._id) return
-
-        try {
+        void dispatch(featchAllInspectionTypes());
+    }, [dispatch]);
+    const visible = types.filter(
+        (t) =>
+            (filter === 'All' || t.isActive === (filter === 'Active')) &&
+            [t.name, ...t.features].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+    );
+    const active = types.filter((t) => t.isActive).length;
+    async function save(data: PackageDetails) {
+        if (editor?.source && !editor.copy) {
+            const current = editor.source;
             await dispatch(
                 updateInspectionType({
-                    id: currentType._id,
-                    data: {
-                        ...data,
-                        name: currentType.name, // Keep the original name
-                        isActive: currentType.isActive, // Keep the original status
-                    },
+                    id: current._id,
+                    data: { ...data, expectedUpdatedAt: current.updatedAt },
                 }),
-            ).unwrap()
-
-            toast.success("Updated successfully!")
-            setIsEditDialogOpen(false)
-            setCurrentType(null)
-            dispatch(featchAllInspectionTypes()) // Refresh the data
-        } catch (error: any) {
-            toast.error(error.message || "Failed to update")
-        }
+            ).unwrap();
+        } else await dispatch(createInspectionType(data)).unwrap();
+        setEditor(undefined);
+        setFilter('All');
+        setQuery('');
+        toast.success(data.isActive ? 'Saved and available for booking' : 'Saved as inactive');
     }
-
-    // Handle delete with confirmation
-    const handleDeleteClick = async (id: string) => {
+    async function change(type: InspectionType, action: 'status' | 'delete') {
+        if (
+            action === 'delete' &&
+            !window.confirm(
+                `Delete ${type.name}? This cannot be undone. Deactivate it instead to keep it in your catalogue.`,
+            )
+        )
+            return;
+        setBusy(true);
         try {
-            const response = await confirm({
-                title: "Delete Item",
-                description: "Are you sure? This action cannot be undone.",
-                icon: <Trash className="size-4 text-destructive" />,
-                confirmText: "Delete",
-                cancelText: "Cancel",
-                cancelButton: {
-                    size: "default",
-                    variant: "outline",
-                },
-                confirmButton: {
-                    className: "bg-red-500 hover:bg-red-600 text-white",
-                },
-                alertDialogTitle: {
-                    className: "flex items-center gap-2",
-                },
-            })
-
-            if (response) {
-                await dispatch(deleteInspectionType(id)).unwrap()
-                dispatch(featchAllInspectionTypes())
-                toast.success("Deleted successfully!")
-            }
-        } catch (error: any) {
-            toast.error(error.message || "Failed to delete")
+            if (action === 'delete') await dispatch(deleteInspectionType(type._id)).unwrap();
+            else
+                await dispatch(
+                    updateInspectionType({
+                        id: type._id,
+                        data: { isActive: !type.isActive, expectedUpdatedAt: type.updatedAt },
+                    }),
+                ).unwrap();
+            toast.success(
+                action === 'delete'
+                    ? 'Inspection type deleted'
+                    : type.isActive
+                      ? 'Hidden from new bookings'
+                      : 'Available for new bookings',
+            );
+        } catch (reason) {
+            toast.error(typeof reason === 'string' ? reason : 'Update failed. Try again.');
+            void dispatch(featchAllInspectionTypes());
+        } finally {
+            setBusy(false);
         }
     }
-
     return (
-        <div className="flex flex-col min-h-screen bg-background">
-            <div className="flex-1 space-y-4 p-4 md:p-8 pt-6">
-                <div className="flex items-center justify-between">
-                    <h2 className="text-3xl font-bold tracking-tight">Inspection Types</h2>
-                    <Button onClick={() => setIsCreateDialogOpen(true)}>
-                        <Plus className="mr-2 h-4 w-4" /> Add Type
-                    </Button>
-                </div>
-
-                {/* Create Dialog */}
-                <Dialog
-                    open={isCreateDialogOpen}
-                    onOpenChange={(open) => {
-                        setIsCreateDialogOpen(open)
-                        if (!open) createForm.reset(defaultCreateValues)
-                    }}
-                >
-                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[650px]">
-                        <DialogHeader>
-                            <DialogTitle>Add New Inspection Type</DialogTitle>
-                            <DialogDescription>Create a new inspection type with details and features.</DialogDescription>
-                        </DialogHeader>
-                        <Form {...createForm}>
-                            <form onSubmit={createForm.handleSubmit(handleCreateSubmit)}>
-                                <FormField control={createForm.control} name="reportChecklist" render={({ field }) => <FormItem><ChecklistEditor value={field.value} onChange={field.onChange} /><FormMessage /></FormItem>} />
-                                <ScrollArea className="max-h-[60vh] pr-4">
-                                    <div className="grid gap-4 py-2">
-                                        <FormField
-                                            control={createForm.control}
-                                            name="name"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Inspection Name</FormLabel>
-                                                    <FormControl>
-                                                        <Input placeholder="Inspection Name" {...field} />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <FormField
-                                                control={createForm.control}
-                                                name="price"
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <FormLabel>Price (₹)</FormLabel>
-                                                        <FormControl>
-                                                            <Input type="number" {...field} />
-                                                        </FormControl>
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
-                                            <FormField
-                                                control={createForm.control}
-                                                name="platformFee"
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <FormLabel>Platform Fee (₹)</FormLabel>
-                                                        <FormControl>
-                                                            <Input type="number" {...field} />
-                                                        </FormControl>
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
-                                        </div>
-                                        <FormField
-                                            control={createForm.control}
-                                            name="duration"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Duration</FormLabel>
-                                                    <FormControl>
-                                                        <Input placeholder="e.g. 45-60 mins" {...field} />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                        <FormField
-                                            control={createForm.control}
-                                            name="features"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Features</FormLabel>
-                                                    <FormControl>
-                                                        <TagsInput
-                                                            value={field.value}
-                                                            onValueChange={field.onChange}
-                                                            placeholder="Enter features..."
-                                                        />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                        <FormField
-                                            control={createForm.control}
-                                            name="isActive"
-                                            render={({ field }) => (
-                                                <FormItem className="flex items-center space-x-2">
-                                                    <FormLabel>Is Active</FormLabel>
-                                                    <Switch checked={field.value} onCheckedChange={field.onChange} />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    </div>
-                                </ScrollArea>
-                                <DialogFooter className="mt-6">
-                                    <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
-                                        Cancel
-                                    </Button>
-                                    <Button type="submit" disabled={loading}>
-                                        Create
-                                    </Button>
-                                </DialogFooter>
-                            </form>
-                        </Form>
-                    </DialogContent>
-                </Dialog>
-
-                {/* Edit Dialog */}
-                <Dialog
-                    open={isEditDialogOpen}
-                    onOpenChange={(open) => {
-                        setIsEditDialogOpen(open)
-                        if (!open) {
-                            setCurrentType(null)
-                            editForm.reset(defaultEditValues)
-                        }
-                    }}
-                >
-                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[650px]">
-                        <DialogHeader>
-                            <DialogTitle>Edit {currentType?.name}</DialogTitle>
-                            <DialogDescription>Modify price, fee, duration and features.</DialogDescription>
-                        </DialogHeader>
-                        <Form {...editForm}>
-                            <form onSubmit={editForm.handleSubmit(handleEditSubmit)}>
-                                <FormField control={editForm.control} name="reportChecklist" render={({ field }) => <FormItem><ChecklistEditor value={field.value} onChange={field.onChange} /><FormMessage /></FormItem>} />
-                                <ScrollArea className="max-h-[60vh] pr-4">
-                                    <div className="grid gap-4 py-2">
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <FormField
-                                                control={editForm.control}
-                                                name="price"
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <FormLabel>Price (₹)</FormLabel>
-                                                        <FormControl>
-                                                            <Input type="number" {...field} />
-                                                        </FormControl>
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
-                                            <FormField
-                                                control={editForm.control}
-                                                name="platformFee"
-                                                render={({ field }) => (
-                                                    <FormItem>
-                                                        <FormLabel>Platform Fee (₹)</FormLabel>
-                                                        <FormControl>
-                                                            <Input type="number" {...field} />
-                                                        </FormControl>
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
-                                        </div>
-                                        <FormField
-                                            control={editForm.control}
-                                            name="duration"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Duration</FormLabel>
-                                                    <FormControl>
-                                                        <Input placeholder="e.g. 45-60 mins" {...field} />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                        <FormField
-                                            control={editForm.control}
-                                            name="features"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Features</FormLabel>
-                                                    <FormControl>
-                                                        <TagsInput
-                                                            value={field.value}
-                                                            onValueChange={field.onChange}
-                                                            placeholder="Enter features..."
-                                                        />
-                                                    </FormControl>
-                                                    <FormMessage />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    </div>
-                                </ScrollArea>
-                                <DialogFooter className="mt-6">
-                                    <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
-                                        Cancel
-                                    </Button>
-                                    <Button type="submit" disabled={loading}>
-                                        Save Changes
-                                    </Button>
-                                </DialogFooter>
-                            </form>
-                        </Form>
-                    </DialogContent>
-                </Dialog>
-
-                {/* Main Content */}
-                <Card>
-                    <CardHeader className="pb-3">
-                        <CardTitle>Inspection Types</CardTitle>
-                        <CardDescription>Manage pricing and features</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        {loading ? (
-                            <div className="text-center py-4">Loading...</div>
-                        ) : error ? (
-                            <div className="text-center py-4 text-red-500">{error}</div>
-                        ) : (
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Name</TableHead>
-                                        <TableHead>Price</TableHead>
-                                        <TableHead>Platform Fee</TableHead>
-                                        <TableHead>Duration</TableHead>
-                                        <TableHead>Status</TableHead>
-                                        <TableHead className="text-right">Actions</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {inspectionTypes.map((type) => (
-                                        <TableRow key={type._id}>
-                                            <TableCell className="font-medium">{type.name}</TableCell>
-                                            <TableCell>₹{type.price}</TableCell>
-                                            <TableCell>₹{type.platformFee}</TableCell>
-                                            <TableCell>{type.duration}</TableCell>
-                                            <TableCell>
-                                                <Switch checked={type.isActive} onCheckedChange={() => handleToggleStatus(type._id)} />
-                                            </TableCell>
-                                            <TableCell className="text-right">
-                                                <div className="flex justify-end gap-2">
-                                                    <Button variant="outline" size="icon" onClick={() => handleEditClick(type)}>
-                                                        <Pencil className="h-4 w-4" />
-                                                        <span className="sr-only">Edit</span>
-                                                    </Button>
-                                                    <Button variant="outline" size="icon" onClick={() => handleDeleteClick(type._id)}>
-                                                        <Trash className="h-4 w-4" />
-                                                        <span className="sr-only">Delete</span>
-                                                    </Button>
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        )}
-                    </CardContent>
-                </Card>
-            </div>
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 md:p-8">
+            {editor ? (
+                <InspectionTypeEditor
+                    {...editor}
+                    onSave={save}
+                    onClose={() => setEditor(undefined)}
+                />
+            ) : (
+                <>
+                    <header className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex flex-col gap-1">
+                            <h1 className="text-3xl font-bold tracking-tight">Inspection types</h1>
+                            <p className="text-sm text-muted-foreground">
+                                Set booking prices, inspection steps and photo requirements.
+                            </p>
+                        </div>
+                        <Button disabled={busy || loading} onClick={() => setEditor({})}>
+                            <Plus data-icon="inline-start" />
+                            New inspection type
+                        </Button>
+                    </header>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <Input
+                            aria-label="Search inspection types"
+                            className="max-w-sm"
+                            value={query}
+                            placeholder="Search names or highlights"
+                            onChange={(e) => setQuery(e.target.value)}
+                        />
+                        <div className="flex flex-wrap gap-1">
+                            {['All', 'Active', 'Inactive'].map((name, index) => (
+                                <Button
+                                    key={name}
+                                    size="sm"
+                                    variant={name === filter ? 'secondary' : 'ghost'}
+                                    aria-pressed={filter === name}
+                                    onClick={() => setFilter(name)}
+                                >
+                                    {name} {[types.length, active, types.length - active][index]}
+                                </Button>
+                            ))}
+                        </div>
+                    </div>
+                    {loading ? (
+                        <Skeleton className="h-40" />
+                    ) : error ? (
+                        <Alert variant="destructive">
+                            <AlertDescription>
+                                {error}{' '}
+                                <Button
+                                    variant="outline"
+                                    onClick={() => dispatch(featchAllInspectionTypes())}
+                                >
+                                    Retry
+                                </Button>
+                            </AlertDescription>
+                        </Alert>
+                    ) : !visible.length ? (
+                        <Alert>
+                            <AlertDescription>
+                                {types.length
+                                    ? 'No matches. Try a different search or filter.'
+                                    : 'Create your first type to set the customer price and inspector checklist.'}
+                            </AlertDescription>
+                        </Alert>
+                    ) : (
+                        <div className="grid gap-4 lg:grid-cols-2">
+                            {visible.map((type) => {
+                                const checklist = type.reportChecklist ?? defaultChecklist();
+                                const checks = checklist.sections.flatMap((s) => s.items);
+                                const { minimum } = photoRequirements(checklist, []);
+                                return (
+                                    <Card key={type._id} className="flex min-w-0 flex-col">
+                                        <CardHeader>
+                                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                                <Badge
+                                                    variant={
+                                                        type.isActive ? 'default' : 'secondary'
+                                                    }
+                                                >
+                                                    {type.isActive ? 'Active' : 'Inactive'}
+                                                </Badge>
+                                                <Label className="flex items-center gap-2">
+                                                    Bookable
+                                                    <Switch
+                                                        aria-label={`Accept bookings for ${type.name}`}
+                                                        disabled={busy}
+                                                        checked={type.isActive}
+                                                        onCheckedChange={() =>
+                                                            change(type, 'status')
+                                                        }
+                                                    />
+                                                </Label>
+                                            </div>
+                                            <CardTitle className="break-words pt-2">
+                                                {type.name}
+                                            </CardTitle>
+                                            <CardDescription>
+                                                {rupees(type.price)} inspector +{' '}
+                                                {rupees(type.platformFee)} platform
+                                            </CardDescription>
+                                            <strong className="text-2xl tabular-nums">
+                                                {rupees(type.price + type.platformFee)}
+                                            </strong>
+                                        </CardHeader>
+                                        <CardContent className="flex flex-1 flex-col gap-3 text-sm">
+                                            <div className="flex flex-wrap gap-4">
+                                                <span className="flex items-center gap-1">
+                                                    <Clock3 size={16} />
+                                                    {type.duration}
+                                                </span>
+                                                <span className="flex items-center gap-1">
+                                                    <ListChecks size={16} />
+                                                    {checklist.sections.length} sections ·{' '}
+                                                    {checks.length} checks
+                                                </span>
+                                                <span className="flex items-center gap-1">
+                                                    <Camera size={16} />
+                                                    {minimum}+ photos
+                                                </span>
+                                            </div>
+                                            <p className="line-clamp-2 break-words text-muted-foreground">
+                                                {type.features.join(' · ')}
+                                            </p>
+                                        </CardContent>
+                                        <CardFooter className="flex flex-wrap gap-2">
+                                            <Button
+                                                disabled={busy}
+                                                onClick={() => setEditor({ source: type })}
+                                            >
+                                                <Pencil data-icon="inline-start" />
+                                                Edit
+                                            </Button>
+                                            <Button
+                                                disabled={busy}
+                                                variant="outline"
+                                                onClick={() =>
+                                                    setEditor({ source: type, copy: true })
+                                                }
+                                            >
+                                                <Copy data-icon="inline-start" />
+                                                Duplicate
+                                            </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="ml-auto"
+                                                disabled={busy}
+                                                aria-label={`Delete ${type.name}`}
+                                                onClick={() => change(type, 'delete')}
+                                            >
+                                                <Trash2 />
+                                            </Button>
+                                        </CardFooter>
+                                    </Card>
+                                );
+                            })}
+                        </div>
+                    )}
+                </>
+            )}
         </div>
-    )
+    );
 }
-
-export default InspectionTypesManagement

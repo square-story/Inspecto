@@ -19,7 +19,7 @@ export function PackagePreview({ type }: { type: PackageDetails }) {
     const checks = checklist.sections.flatMap((section) => section.items);
     const required = checks.filter((item) => item.required).length;
     return (
-        <div className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
+        <div className="flex min-w-0 flex-col gap-4 text-sm [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                     <h3 className="text-lg font-semibold">{type.name || 'Inspection name'}</h3>
@@ -48,7 +48,7 @@ export function PackagePreview({ type }: { type: PackageDetails }) {
                     {minimum}+ {minimum === 1 ? 'photo' : 'photos'}
                 </span>
             </div>
-            <ul className="space-y-1.5">
+            <ul className="flex flex-col gap-1.5">
                 {type.features.map((feature, index) => (
                     <li key={index} className="flex items-start gap-2">
                         <Check size={16} className="mt-0.5 shrink-0 text-emerald-600" />
@@ -98,7 +98,7 @@ export function InspectionTypeCard({
 }) {
     return (
         <Card
-            className={`min-w-0 cursor-pointer space-y-4 p-4 transition-shadow ${selected ? 'ring-2 ring-primary' : 'hover:shadow-md'}`}
+            className={`flex min-w-0 cursor-pointer flex-col gap-4 p-4 transition-shadow ${selected ? 'ring-2 ring-primary' : 'hover:shadow-md'}`}
             onClick={() => onSelect(type._id)}
         >
             <PackagePreview type={type} />

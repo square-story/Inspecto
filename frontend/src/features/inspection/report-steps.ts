@@ -41,12 +41,14 @@ export function reportSteps(values: ReportFormValues, checklist?: ReportChecklis
         if (!step.issues.some((item) => item.target === issue.target && issue.target))
             step.issues.push(issue);
     };
-    completionIssues(values).forEach(add);
+    completionIssues(values).forEach((issue) => {
+        if (!checklist || issue.target !== 'report-attach') add(issue);
+    });
     if (checklist) {
         const { minimum, missing } = photoRequirements(checklist, content.photos);
-        if (content.photos.length > 0 && content.photos.length < minimum)
+        if (content.photos.length < minimum)
             add({
-                message: `Attach at least ${minimum} photos. You have ${content.photos.length}.`,
+                message: `Attach at least ${minimum} ${minimum === 1 ? 'photo' : 'photos'}. You have ${content.photos.length}.`,
                 target: 'report-attach',
             });
         if (missing.length)
