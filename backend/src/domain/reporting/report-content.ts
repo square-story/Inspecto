@@ -1,3 +1,7 @@
+import { diagramKinds } from './diagram-template';
+import { engineSchema, cabinSchema } from './report-engine';
+import { tyresSchema } from './report-tyres';
+import { exteriorSchema } from './report-exterior';
 import { z } from 'zod';
 
 const id = z
@@ -11,6 +15,27 @@ const condition = z.enum(['excellent', 'good', 'fair', 'poor']);
 
 export const reportContentSchema = z
     .object({
+        exterior: exteriorSchema.optional(),
+        tyres: tyresSchema.optional(),
+        engine: engineSchema.optional(),
+        cabin: cabinSchema.optional(),
+        videos: z
+            .array(
+                z.object({ id: z.string().uuid(), caption: z.string().trim().max(240) }).strict(),
+            )
+            .max(5)
+            .refine(
+                (clips) => new Set(clips.map((clip) => clip.id)).size === clips.length,
+                'Duplicate video',
+            )
+            .optional(),
+        progress: z
+            .object({
+                current: z.string().min(1).max(110),
+                completed: z.array(z.string().min(1).max(110)).max(32),
+            })
+            .strict()
+            .optional(),
         sections: z
             .array(
                 z
@@ -159,6 +184,16 @@ export const reportContentSchema = z
         };
         const photos = new Set(content.photos.map((photo) => photo.id));
         content.photos.forEach((photo) => unique(photo.id));
+        for (const key of diagramKinds) {
+            content[key]?.marks.forEach((mark, index) => {
+                if (mark.photoIds.some((photoId) => !photos.has(photoId)))
+                    ctx.addIssue({
+                        code: 'custom',
+                        path: [key, 'marks', index, 'photoIds'],
+                        message: 'Diagram references an unknown photo',
+                    });
+            });
+        }
         content.sections.forEach((section) => {
             unique(section.id);
             section.findings.forEach((finding) => {

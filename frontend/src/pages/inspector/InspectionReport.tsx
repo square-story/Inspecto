@@ -1,3 +1,8 @@
+import { ReportVideoEditor } from '@/components/inspector/ReportVideoEditor';
+import { reportSteps } from '@/features/inspection/report-steps';
+import { ReportStepBar } from '@/components/inspector/ReportStepBar';
+import { diagramTemplates } from '@/features/inspection/diagram-template';
+import { DiagramEditor, TyreYearTable } from '@/components/inspector/DiagramEditor';
 import { ReportCorrection } from '@/components/inspector/ReportCorrection';
 import { ReportHistory } from '@/components/reports/ReportHistory';
 import { ReportDocument } from '@/components/reports/ReportDocument';
@@ -24,8 +29,6 @@ import {
     reportFormSchema,
     ReportFormValues,
     initialReport,
-    completionIssues,
-    ReportIssue,
 } from '@/features/inspection/report-form';
 import { ReportTextField, ReportSelect } from '@/components/inspector/ReportFields';
 import { ReportSectionEditor } from '@/components/inspector/ReportFindingEditor';
@@ -37,6 +40,31 @@ import {
 const AUTOSAVE_IDLE_MS = 15_000;
 
 export type InspectionFormValues = ReportFormValues;
+function ReportJumpBar() {
+    return (
+        <nav
+            aria-label="Jump to report section"
+            className="flex min-w-0 gap-2 overflow-x-auto pb-1"
+        >
+            {diagramTemplates.map((template) => (
+                <Button
+                    key={template.kind}
+                    asChild
+                    variant="secondary"
+                    className="min-h-11 shrink-0"
+                >
+                    <a href={`#${template.id}`}>{template.jumpLabel}</a>
+                </Button>
+            ))}
+            <Button asChild variant="outline" className="min-h-11 shrink-0">
+                <a href="#photo-evidence">Photos</a>
+            </Button>
+            <Button asChild variant="outline" className="min-h-11 shrink-0">
+                <a href="#video-evidence">Videos</a>
+            </Button>
+        </nav>
+    );
+}
 export default function InspectionReportPage() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
@@ -48,9 +76,12 @@ export default function InspectionReportPage() {
     const [composing, setComposing] = useState(false);
     const [newerEdits, setNewerEdits] = useState(false);
     const editSequence = useRef(0);
-    const [pendingUploads, setPendingUploads] = useState(false);
+    const [uploadsPending, setPendingUploads] = useState(false);
+    const [diagramOpen, setDiagramOpen] = useState(false);
+    const [videoPending, setVideoPending] = useState(false);
+    const pendingWork = uploadsPending || diagramOpen || videoPending;
     const [saveState, setSaveState] = useState('Not saved');
-    const [issues, setIssues] = useState<ReportIssue[]>([]);
+    const top = useRef<HTMLDivElement>(null);
     const [conflict, setConflict] = useState(false);
     const [reviewing, setReviewing] = useState(false);
     const evidence = useRef<ReportEvidenceHandle>(null);
@@ -62,7 +93,13 @@ export default function InspectionReportPage() {
         name: 'content.sections',
         keyName: 'fieldKey',
     });
-    const dirty = form.formState.isDirty || newerEdits;
+    const live = form.watch();
+    // Mounting a new step registers absent optional fields as undefined.
+    // Compare the serializable values before warning or scheduling another save.
+    const dirty =
+        newerEdits ||
+        (form.formState.isDirty &&
+            JSON.stringify(live) !== JSON.stringify(form.formState.defaultValues));
     const recoveryKey = `inspecto-report-${id}`;
     useEffect(() => {
         let active = true;
@@ -70,6 +107,8 @@ export default function InspectionReportPage() {
         setLoadError('');
         setNewerEdits(false);
         setPendingUploads(false);
+        setVideoPending(false);
+        setDiagramOpen(false);
         setSaveState('Not saved');
         setConflict(false);
         setReviewing(false);
@@ -81,6 +120,7 @@ export default function InspectionReportPage() {
                 setInspection(data);
                 version.current = data.report?.version ?? 0;
                 form.reset(initialReport(data));
+                if (data.report?.status === 'draft') setSaveState('Saved draft loaded');
                 if (data.report?.pdfStatus === 'failed')
                     setSaveState(
                         'Previous publication failed. Your draft is saved; review and retry.',
@@ -119,20 +159,20 @@ export default function InspectionReportPage() {
     }, [form, storeRecovery]);
     useEffect(() => {
         const warn = (event: BeforeUnloadEvent) => {
-            if (dirty || pendingUploads) {
+            if (dirty || pendingWork) {
                 event.preventDefault();
                 event.returnValue = '';
             }
         };
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
-    }, [dirty, pendingUploads]);
+    }, [dirty, pendingWork]);
     const save = useCallback(
-        async (values: ReportFormValues, draft: boolean, automatic = false) => {
+        async (values: ReportFormValues, draft: boolean, automatic = false, transition = false) => {
             if (
                 savingRef.current ||
                 conflict ||
-                pendingUploads ||
+                pendingWork ||
                 inspection?.report?.status === 'completed'
             )
                 return;
@@ -153,7 +193,7 @@ export default function InspectionReportPage() {
                 );
                 // A background response only acknowledges the snapshot it sent.
                 const changed = sentSequence !== editSequence.current;
-                form.reset(values, { keepValues: true, keepDirty: changed });
+                form.reset(values, { keepValues: !transition || changed, keepDirty: changed });
                 setNewerEdits(changed);
                 if (draft) storeRecovery();
                 setSaveState(
@@ -167,7 +207,8 @@ export default function InspectionReportPage() {
                     sessionStorage.removeItem(recoveryKey);
                     toast.success('Report submitted successfully');
                     navigate('/inspector/dashboard/inspection');
-                } else if (!automatic) toast.success('Draft saved');
+                } else if (!automatic && !transition) toast.success('Draft saved');
+                return !changed;
             } catch (error) {
                 const message = isAxiosError<{ message?: string }>(error)
                     ? error.response?.data?.message || 'Unable to save. Try again.'
@@ -188,7 +229,7 @@ export default function InspectionReportPage() {
         },
         [
             conflict,
-            pendingUploads,
+            pendingWork,
             inspection?.report?.status,
             id,
             form,
@@ -198,7 +239,7 @@ export default function InspectionReportPage() {
         ],
     );
     useEffect(() => {
-        if (!dirty || loading || saving || pendingUploads || conflict || composing) return;
+        if (!dirty || loading || saving || pendingWork || conflict || composing) return;
         let timer: number;
         const schedule = () => {
             window.clearTimeout(timer);
@@ -214,12 +255,7 @@ export default function InspectionReportPage() {
             subscription.unsubscribe();
             window.clearTimeout(timer);
         };
-    }, [dirty, loading, saving, pendingUploads, conflict, composing, form, save]);
-    function review(values: ReportFormValues) {
-        const missing = completionIssues(values);
-        setIssues(missing);
-        setReviewing(missing.length === 0);
-    }
+    }, [dirty, loading, saving, pendingWork, conflict, composing, form, save]);
     function recover() {
         try {
             const stored = JSON.parse(sessionStorage.getItem(recoveryKey) || 'null') as {
@@ -237,6 +273,7 @@ export default function InspectionReportPage() {
                 );
                 return;
             }
+            setReviewing(false);
             form.reset(parsed.data, { keepDefaultValues: true });
             toast.success('Local draft restored');
         } catch {
@@ -257,7 +294,7 @@ export default function InspectionReportPage() {
                 <Button variant="ghost" onClick={() => navigate('/inspector/dashboard/inspection')}>
                     Back to inspections
                 </Button>
-                <ReportDocument report={inspection.report} />
+                <ReportDocument inspectionId={inspection._id} report={inspection.report} />
                 <ReportCorrection
                     inspectionId={inspection._id}
                     version={inspection.report.version}
@@ -272,13 +309,88 @@ export default function InspectionReportPage() {
                 <ReportHistory inspectionId={inspection._id} version={inspection.report.version} />
             </div>
         );
+    const flow = reportSteps(live, inspection.reportChecklist);
+    const { active, index, steps, completed } = flow;
+    const blocked = readOnly || saving || pendingWork || conflict || composing;
+    const saveMessage = dirty && saveState.startsWith('Saved ') ? 'Unsaved changes' : saveState;
+    const final = active.key === 'outcome';
+    const moveToTop = () =>
+        requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'start' }));
+    async function go(destination: number) {
+        if (
+            blocked ||
+            destination < 0 ||
+            destination > steps.length ||
+            (destination > index && active.issues.length)
+        )
+            return;
+        const values = form.getValues();
+        const progress = {
+            current: steps[destination]?.key ?? 'outcome',
+            completed:
+                destination > index && !completed.includes(active.key) && !final
+                    ? [...completed, active.key]
+                    : completed,
+        };
+        const parsed = reportFormSchema.safeParse({
+            ...values,
+            content: { ...values.content, progress },
+        });
+        if (!parsed.success) {
+            // Partially typed measurements and incomplete conditional fields can stay in memory on Back.
+            if (destination <= flow.limit) {
+                form.setValue('content.progress', progress, { shouldDirty: true });
+                setSaveState('Unsaved changes · finish the incomplete fields to save');
+                moveToTop();
+            } else toast.error('Finish the highlighted fields to save this step.');
+            return;
+        }
+        if (await save(parsed.data, true, false, true)) {
+            setReviewing(destination === steps.length);
+            moveToTop();
+        }
+    }
+    function saveDraft() {
+        void form.handleSubmit(
+            (values) => save(values, true),
+            () => {
+                setSaveState('Finish the highlighted fields to save your draft.');
+                toast.error('Some fields are incomplete. Your edits are still here.');
+            },
+        )();
+    }
+    function addSection() {
+        const key = crypto.randomUUID();
+        sections.append(
+            { id: key, title: 'Additional checks', findings: [] },
+            { shouldFocus: false },
+        );
+        form.setValue(
+            'content.progress',
+            { current: 'section:' + key, completed },
+            { shouldDirty: true },
+        );
+        moveToTop();
+    }
+    function removeSection(i: number) {
+        sections.remove(i);
+        form.setValue(
+            'content.progress',
+            {
+                current: steps[index + 1]?.key ?? 'outcome',
+                completed: completed.filter((key) => key !== active.key),
+            },
+            { shouldDirty: true },
+        );
+        moveToTop();
+    }
     return (
         <div className="container mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
             <Button
                 variant="ghost"
                 onClick={() => {
                     if (
-                        (!dirty && !pendingUploads) ||
+                        (!dirty && !pendingWork) ||
                         window.confirm('Leave this report? Unsaved changes may be lost.')
                     )
                         navigate('/inspector/dashboard/inspection');
@@ -296,8 +408,27 @@ export default function InspectionReportPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
+                    {inspection.reportChecklist && (
+                        <div className="mb-3 rounded-lg bg-muted p-3 text-sm">
+                            <strong>
+                                {inspection.inspectionType?.name} ·{' '}
+                                {inspection.reportChecklist.sections.length} sections ·{' '}
+                                {
+                                    inspection.reportChecklist.sections
+                                        .flatMap((section) => section.items)
+                                        .filter((item) => item.required).length
+                                }{' '}
+                                required checks
+                            </strong>
+                            {inspection.reportChecklist.coverageNotes && (
+                                <p className="whitespace-pre-line break-words">
+                                    {inspection.reportChecklist.coverageNotes}
+                                </p>
+                            )}
+                        </div>
+                    )}
                     <p role="status" aria-live="polite">
-                        {saveState}
+                        {saveMessage}
                     </p>
                     <p>
                         Record observations and link evidence to each finding. Drafts save after 15
@@ -309,7 +440,7 @@ export default function InspectionReportPage() {
                     <Button
                         variant="outline"
                         onClick={recover}
-                        disabled={readOnly || saving || pendingUploads || conflict}
+                        disabled={readOnly || saving || pendingWork || conflict}
                     >
                         Restore local draft
                     </Button>
@@ -321,198 +452,256 @@ export default function InspectionReportPage() {
                 </CardFooter>
             </Card>
             <FormProvider {...form}>
+                <div ref={top} className="scroll-mt-4" />
+                {!reviewing && <ReportStepBar flow={flow} disabled={blocked} go={go} />}
                 <form
+                    noValidate
+                    onSubmit={(event) => event.preventDefault()}
                     onCompositionStart={() => setComposing(true)}
                     onCompositionEnd={() => setComposing(false)}
-                    onSubmit={form.handleSubmit(review, () => {
-                        setIssues([
-                            { message: 'Complete the highlighted fields before reviewing.' },
-                        ]);
-                        setReviewing(false);
-                    })}
-                    className="flex flex-col gap-6"
+                    className="flex min-w-0 flex-col gap-5"
                 >
-                    <fieldset
-                        disabled={readOnly || saveMode === 'manual' || conflict}
-                        className="flex flex-col gap-6"
-                    >
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Inspection details</CardTitle>
-                            </CardHeader>
-                            <CardContent className="grid gap-4 sm:grid-cols-2">
-                                <ReportTextField name="mileage" label="Odometer reading (miles)" />
-                                <ReportSelect
-                                    name="fuelLevel"
-                                    label="Fuel level"
-                                    options={[
-                                        ['empty', 'Empty'],
-                                        ['quarter', 'Quarter'],
-                                        ['half', 'Half'],
-                                        ['threequarters', 'Three quarters'],
-                                        ['full', 'Full'],
-                                    ]}
-                                />
-                                <ReportSelect
-                                    name="passedInspection"
-                                    label="Overall assessment"
-                                    options={[
-                                        ['true', 'Passed'],
-                                        ['false', 'Failed'],
-                                    ]}
-                                />
-                            </CardContent>
-                        </Card>
-                        <ReportEvidenceEditor
-                            ref={evidence}
-                            suggestedPhotos={inspection.reportChecklist?.suggestedPhotos}
-                            onPendingChange={setPendingUploads}
-                        />
-                        {sections.fields.map((section, index) => (
-                            <ReportSectionEditor
-                                key={section.fieldKey}
-                                index={index}
-                                onPhotoAction={(findingId, mode) =>
-                                    evidence.current?.open(findingId, mode)
-                                }
-                                requiredIds={inspection.reportChecklist?.sections.flatMap(
-                                    (section) =>
-                                        section.items
-                                            .filter((item) => item.required)
-                                            .map((item) => item.id),
+                    {!reviewing ? (
+                        <>
+                            <fieldset
+                                disabled={readOnly || saveMode === 'manual' || conflict}
+                                className="flex min-w-0 flex-col gap-5"
+                            >
+                                {active.key === 'details' && (
+                                    <Card>
+                                        <CardHeader>
+                                            <CardTitle>Inspection details</CardTitle>
+                                        </CardHeader>
+                                        <CardContent className="grid gap-4 sm:grid-cols-2">
+                                            <ReportTextField
+                                                name="mileage"
+                                                label="Odometer reading (miles, required)"
+                                            />
+                                            <ReportSelect
+                                                name="fuelLevel"
+                                                label="Fuel level (required)"
+                                                options={[
+                                                    ['empty', 'Empty'],
+                                                    ['quarter', 'Quarter'],
+                                                    ['half', 'Half'],
+                                                    ['threequarters', 'Three quarters'],
+                                                    ['full', 'Full'],
+                                                ]}
+                                            />
+                                        </CardContent>
+                                    </Card>
                                 )}
-                                remove={() => sections.remove(index)}
-                            />
-                        ))}
-                        <Button
-                            type="button"
-                            variant="outline"
-                            disabled={sections.fields.length >= 30}
-                            onClick={() =>
-                                sections.append({
-                                    id: crypto.randomUUID(),
-                                    title: 'Additional checks',
-                                    findings: [],
-                                })
-                            }
-                        >
-                            Add section
-                        </Button>
-                        <ReportTextField
-                            name="additionalNotes"
-                            label="General notes and limitations"
-                            multiline
-                        />
-                        <ReportTextField
-                            name="recommendations"
-                            label="Overall recommendations"
-                            multiline
-                        />
-                    </fieldset>
-                    {issues.length > 0 && (
-                        <div role="alert">
-                            <h2>Before submitting</h2>
-                            <ul className="list-disc pl-5">
-                                {issues.map((issue) => (
-                                    <li key={`${issue.target}-${issue.message}`}>
-                                        {issue.target ? (
-                                            <a
-                                                href={`#${issue.target}`}
-                                                className="underline"
-                                                onClick={(event) => {
-                                                    event.preventDefault();
-                                                    const target = document.getElementById(
-                                                        issue.target!,
-                                                    );
-                                                    target?.scrollIntoView({
-                                                        behavior: 'smooth',
-                                                        block: 'center',
-                                                    });
-                                                    target?.focus();
-                                                }}
-                                            >
-                                                {issue.message}
-                                            </a>
-                                        ) : (
-                                            issue.message
+                                {active.key === 'diagrams' && (
+                                    <>
+                                        <ReportJumpBar />
+                                        <p className="text-sm text-muted-foreground">
+                                            Mark the areas you inspected. Unrecorded areas stay
+                                            blank.
+                                        </p>
+                                        {diagramTemplates.map((template) => (
+                                            <DiagramEditor
+                                                key={template.kind}
+                                                template={template}
+                                                disabled={readOnly || saving || conflict}
+                                                pending={uploadsPending}
+                                                onEditing={setDiagramOpen}
+                                                onPhoto={(part, mode) =>
+                                                    evidence.current?.open(
+                                                        { kind: template.kind, part },
+                                                        mode,
+                                                    )
+                                                }
+                                            />
+                                        ))}
+                                    </>
+                                )}
+                                {active.section !== undefined &&
+                                    live.content.sections[active.section].id ===
+                                        'section-tires' && (
+                                        <TyreYearTable
+                                            disabled={readOnly || saving || conflict}
+                                            pending={uploadsPending || videoPending}
+                                            onPhoto={(part, mode) =>
+                                                evidence.current?.open(
+                                                    { kind: 'tyres', part },
+                                                    mode,
+                                                )
+                                            }
+                                            onEditing={setDiagramOpen}
+                                        />
+                                    )}
+                                {active.section !== undefined && (
+                                    <ReportSectionEditor
+                                        key={active.key}
+                                        index={active.section}
+                                        requiredIds={inspection.reportChecklist?.sections.flatMap(
+                                            (section) =>
+                                                section.items
+                                                    .filter((item) => item.required)
+                                                    .map((item) => item.id),
                                         )}
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
-                    {reviewing && (
+                                        onPhotoAction={(id, mode) =>
+                                            evidence.current?.open({ kind: 'finding', id }, mode)
+                                        }
+                                        remove={() => removeSection(active.section!)}
+                                    />
+                                )}
+                                {final && (
+                                    <>
+                                        <ReportSelect
+                                            name="passedInspection"
+                                            label="Overall assessment (required)"
+                                            options={[
+                                                ['true', 'Passed'],
+                                                ['false', 'Failed'],
+                                            ]}
+                                        />
+                                        <ReportTextField
+                                            name="additionalNotes"
+                                            label="General notes and limitations"
+                                            multiline
+                                        />
+                                        <ReportTextField
+                                            name="recommendations"
+                                            label="Overall recommendations"
+                                            multiline
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            disabled={blocked || sections.fields.length >= 30}
+                                            onClick={addSection}
+                                        >
+                                            Add section
+                                        </Button>
+                                    </>
+                                )}
+                                <ReportEvidenceEditor
+                                    ref={evidence}
+                                    checklist={inspection.reportChecklist}
+                                    onPendingChange={setPendingUploads}
+                                />
+                                <ReportVideoEditor
+                                    key={inspection._id}
+                                    inspectionId={inspection._id}
+                                    busy={pendingWork || saving}
+                                    onBusy={setVideoPending}
+                                />
+                            </fieldset>
+                            {active.issues.length > 0 && (
+                                <div
+                                    id="step-issues"
+                                    role="status"
+                                    className="scroll-mt-20 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm"
+                                >
+                                    <h3 className="font-semibold">Complete before continuing</h3>
+                                    <ul className="mt-2 list-disc space-y-1 pl-5">
+                                        {active.issues.map((issue, i) => (
+                                            <li key={i}>
+                                                {issue.target ? (
+                                                    <a
+                                                        className="underline"
+                                                        href={`#${issue.target}`}
+                                                        onClick={(event) => {
+                                                            event.preventDefault();
+                                                            const element = document.getElementById(
+                                                                issue.target!,
+                                                            );
+                                                            element?.focus();
+                                                            element?.scrollIntoView({
+                                                                block: 'center',
+                                                            });
+                                                        }}
+                                                    >
+                                                        {issue.message}
+                                                    </a>
+                                                ) : (
+                                                    issue.message
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+                            <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-background py-3">
+                                <p
+                                    role="status"
+                                    className="flex basis-full flex-wrap justify-between gap-1 text-xs"
+                                >
+                                    {pendingWork
+                                        ? 'Finish evidence or close the editor to continue'
+                                        : saveMessage}
+                                    {active.issues.length > 0 && !pendingWork && (
+                                        <a href="#step-issues" className="font-medium underline">
+                                            View missing fields ({active.issues.length})
+                                        </a>
+                                    )}
+                                </p>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={blocked || index === 0}
+                                    onClick={() => go(index - 1)}
+                                >
+                                    Previous
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={blocked}
+                                    onClick={saveDraft}
+                                >
+                                    Save draft
+                                </Button>
+                                <Button
+                                    type="button"
+                                    className="ml-auto"
+                                    disabled={blocked || !!active.issues.length}
+                                    onClick={() => go(index + 1)}
+                                >
+                                    {final ? 'Review report' : 'Next'}
+                                </Button>
+                            </div>
+                        </>
+                    ) : (
                         <Card>
                             <CardHeader>
-                                <CardTitle>Ready to submit</CardTitle>
+                                <CardTitle>Review before submitting</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <ReportDocument
+                                    inspectionId={inspection._id}
                                     report={{
                                         ...form.getValues(),
                                         status: ReportStatus.DRAFT,
                                         version: version.current,
                                     }}
                                 />
-                                <p>
-                                    {form.getValues('content.sections').length} sections and{' '}
-                                    {form.getValues('content.photos').length} photos. Submitted
-                                    reports cannot be edited.
-                                </p>
                             </CardContent>
-                            <CardFooter className="flex gap-3">
+                            <CardFooter className="flex flex-wrap gap-3">
                                 <Button
                                     type="button"
-                                    disabled={saving || pendingUploads || conflict}
+                                    disabled={blocked}
+                                    variant="outline"
+                                    onClick={() => {
+                                        setReviewing(false);
+                                        moveToTop();
+                                    }}
+                                >
+                                    Continue editing
+                                </Button>
+                                <Button
+                                    type="button"
+                                    disabled={blocked || steps.some((step) => step.issues.length)}
                                     onClick={() =>
-                                        void form.handleSubmit((values) => {
-                                            const missing = completionIssues(values);
-                                            if (missing.length) {
-                                                setIssues(missing);
-                                                setReviewing(false);
-                                            } else void save(values, false);
-                                        })()
+                                        void form.handleSubmit((values) => save(values, false))()
                                     }
                                 >
                                     Confirm submission
                                 </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => setReviewing(false)}
-                                >
-                                    Continue editing
-                                </Button>
                             </CardFooter>
                         </Card>
                     )}
-                    <div className="flex flex-wrap gap-3">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            disabled={readOnly || saving || pendingUploads || conflict}
-                            onClick={() =>
-                                void form.handleSubmit(
-                                    (values) => save(values, true),
-                                    () =>
-                                        setIssues([
-                                            {
-                                                message:
-                                                    'Complete the highlighted fields to save this draft.',
-                                            },
-                                        ]),
-                                )()
-                            }
-                        >
-                            Save draft
-                        </Button>
-                        <Button
-                            type="submit"
-                            disabled={readOnly || saving || pendingUploads || conflict}
-                        >
-                            Review report
-                        </Button>
-                    </div>
                 </form>
             </FormProvider>
         </div>

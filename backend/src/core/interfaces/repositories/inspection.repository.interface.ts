@@ -7,6 +7,7 @@ import { IInspectionStatsFromInspectionDB } from "../../types/inspection.stats.t
 
 export interface IInspectionRepository extends BaseRepository<IInspectionDocument> {
     beginReportRevision(id: string, inspectorId: string, expectedVersion: number, reason: string): Promise<IInspectionDocument | null>;
+    hasArchivedVideo(id: string, clipId: string): Promise<boolean>;
     listReportRevisions(id: string, page?: number, limit?: number): Promise<IReportRevision[]>;
     saveReport(id: string, inspectorId: string, expectedVersion: number, report: IInspectionReport): Promise<IInspectionDocument | null>;
     finishReport(id: string, token: string, pdfUrl: string): Promise<IInspectionDocument | null>;

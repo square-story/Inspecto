@@ -15,7 +15,7 @@ export interface IInspectionTypeInput {
     isActive: boolean;
 }
 
-export interface IInspectionTypeDocument extends IInspectionTypeInput, Document {}
+export interface IInspectionTypeDocument extends IInspectionTypeInput, Document { updatedAt: Date }
 
 const InspectionTypeSchema: Schema = new Schema<IInspectionTypeDocument>(
     {

@@ -21,7 +21,7 @@ export class InspectionTypeController implements IInspectionTypeController {
             res.status(HTTP_STATUS.OK).json({ data: inspectionTypes })
         } catch (error) {
             if (error instanceof ServiceError) {
-                res.status(HTTP_STATUS.BAD_REQUEST).json({
+                res.status(error.statusCode).json({
                     success: false,
                     message: error.message,
                     field: error.field
@@ -41,7 +41,7 @@ export class InspectionTypeController implements IInspectionTypeController {
             res.status(HTTP_STATUS.OK).json({ data: inspectionTypes })
         } catch (error) {
             if (error instanceof ServiceError) {
-                res.status(HTTP_STATUS.BAD_REQUEST).json({
+                res.status(error.statusCode).json({
                     success: false,
                     message: error.message,
                     field: error.field
@@ -69,7 +69,7 @@ export class InspectionTypeController implements IInspectionTypeController {
             res.status(HTTP_STATUS.OK).json({ data: inspectionType })
         } catch (error) {
             if (error instanceof ServiceError) {
-                res.status(HTTP_STATUS.BAD_REQUEST).json({
+                res.status(error.statusCode).json({
                     success: false,
                     message: error.message,
                     field: error.field
@@ -89,7 +89,7 @@ export class InspectionTypeController implements IInspectionTypeController {
             res.status(HTTP_STATUS.OK).json({ data: newInspectionType })
         } catch (error) {
             if (error instanceof ServiceError) {
-                res.status(HTTP_STATUS.BAD_REQUEST).json({
+                res.status(error.statusCode).json({
                     success: false,
                     message: error.message,
                     field: error.field
@@ -129,7 +129,7 @@ export class InspectionTypeController implements IInspectionTypeController {
             res.status(HTTP_STATUS.OK).json({ data: updatedInspectionType })
         } catch (error) {
             if (error instanceof ServiceError) {
-                res.status(HTTP_STATUS.BAD_REQUEST).json({
+                res.status(error.statusCode).json({
                     success: false,
                     message: error.message,
                     field: error.field
@@ -168,7 +168,7 @@ export class InspectionTypeController implements IInspectionTypeController {
             res.status(HTTP_STATUS.OK).json({ data: updatedInspectionType })
         } catch (error) {
             if (error instanceof ServiceError) {
-                res.status(HTTP_STATUS.BAD_REQUEST).json({
+                res.status(error.statusCode).json({
                     success: false,
                     message: error.message,
                     field: error.field
@@ -211,7 +211,7 @@ export class InspectionTypeController implements IInspectionTypeController {
             })
         } catch (error) {
             if (error instanceof ServiceError) {
-                res.status(HTTP_STATUS.BAD_REQUEST).json({
+                res.status(error.statusCode).json({
                     success: false,
                     message: error.message,
                     field: error.field

@@ -1,3 +1,4 @@
+import { diagramKinds } from './diagram-template';
 import { z } from 'zod';
 import type { IInspectionReport } from '../../models/inspection.model';
 import { ReportStatus } from '../../models/inspection.model';
@@ -49,9 +50,55 @@ export function prepareReportWrite(
     }
     const formatVersion =
         data.content || data.formatVersion === 2 || existing?.formatVersion === 2 ? 2 : 1;
-    const content = data.content ?? existing?.content;
+    // An omitted diagram belongs to an older editor. Only explicit empty marks clear it.
+    let content = data.content ?? existing?.content;
+    if (data.content && existing?.content) {
+        // Older editors strip unknown fields when resaving a mark. A deliberate clear sends null.
+        const previousTyres = existing.content.tyres?.marks;
+        if (previousTyres && data.content.tyres) {
+            for (const mark of data.content.tyres.marks) {
+                if (mark.manufactureYear !== undefined) continue;
+                const previous = previousTyres.find((item) => item.part === mark.part);
+                if (previous?.manufactureYear)
+                    mark.manufactureYear = previous.manufactureYear;
+            }
+        }
+        const missing = diagramKinds.filter(
+            (key) => !data.content?.[key] && existing.content?.[key]?.marks.length,
+        );
+        if (missing.length) {
+            const preserved = reportContentSchema.safeParse({
+                ...data.content,
+                ...Object.fromEntries(missing.map((key) => [key, existing.content?.[key]])),
+            });
+            if (!preserved.success)
+                throw new ServiceError(
+                    `Reload the updated editor to preserve ${missing.join(' and ')} evidence`,
+                    'reportData.content',
+                    409,
+                );
+            content = preserved.data;
+        }
+    }
+    if (content && !content.videos && existing?.content?.videos?.length) {
+        const retained = reportContentSchema.safeParse({
+            ...content,
+            videos: existing.content.videos,
+        });
+        if (!retained.success)
+            throw new ServiceError(
+                'Reload the updated editor to preserve video evidence',
+                'reportData.content',
+                409,
+            );
+        content = retained.data;
+    }
     if (formatVersion === 2 && !content) {
         throw new ServiceError('Format 2 requires content', 'reportData.content');
+    }
+    if (!isDraft && content?.progress) {
+        content = { ...content };
+        delete content.progress;
     }
     if (!isDraft) {
         if (formatVersion === 2) {

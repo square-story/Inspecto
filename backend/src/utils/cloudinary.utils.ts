@@ -144,3 +144,22 @@ export async function loadReportPhoto(publicId: string): Promise<Buffer> {
     } finally { reader.releaseLock(); }
     return Buffer.concat(chunks);
 }
+
+export function storeReportVideo(publicId: string, bytes: Buffer): Promise<void> {
+    return new Promise((resolve, reject) => {
+        cloudinary.uploader.upload_stream({
+            public_id: publicId, resource_type: 'video', type: 'authenticated',
+            allowed_formats: ['mp4', 'mov', 'webm'], overwrite: false,
+        }, (error, result) => {
+            if (error || result?.public_id !== publicId) reject(error ?? new Error('Video unavailable'));
+            else resolve();
+        }).on('error', reject).end(bytes);
+    });
+}
+
+export function signedReportVideo(publicId: string): string {
+    return cloudinary.url(publicId, {
+        secure: true, resource_type: 'video', type: 'authenticated', sign_url: true,
+        video_codec: 'h264', format: 'mp4',
+    });
+}

@@ -1,3 +1,9 @@
+import { photoRequirements, type ReportChecklist } from '@/features/inspection/package-schema';
+import {
+    diagramKinds,
+    type DiagramTemplate,
+    type DiagramMark,
+} from '@/features/inspection/diagram-template';
 import { ReportCamera } from './ReportCamera';
 import { Camera } from 'lucide-react';
 import { PhotoAnnotator } from './PhotoAnnotator';
@@ -12,11 +18,13 @@ import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
 import type { ReportFormValues } from '@/features/inspection/report-form';
 import { ReportTextField, ReportSelect } from './ReportFields';
 
+type EvidenceTarget =
+    { kind: 'finding'; id: string } | { kind: DiagramTemplate['kind']; part: DiagramMark['part'] };
 export interface ReportEvidenceHandle {
-    open: (findingId: string, mode: 'camera' | 'attach') => void;
+    open: (target: EvidenceTarget, mode: 'camera' | 'attach') => void;
 }
 interface UploadEntry {
-    findingId?: string;
+    target?: EvidenceTarget;
     id: string;
     file: File;
     progress: number;
@@ -24,14 +32,18 @@ interface UploadEntry {
 }
 export const ReportEvidenceEditor = forwardRef<
     ReportEvidenceHandle,
-    { suggestedPhotos?: string[]; onPendingChange: (pending: boolean) => void }
->(function ReportEvidenceEditor({ onPendingChange, suggestedPhotos }, ref) {
+    { checklist?: ReportChecklist; onPendingChange: (pending: boolean) => void }
+>(function ReportEvidenceEditor({ onPendingChange, checklist }, ref) {
     const { control, getValues, setValue } = useFormContext<ReportFormValues>();
     const photos = useFieldArray({ control, name: 'content.photos', keyName: 'fieldKey' });
     const values = useWatch({ control, name: 'content.photos' });
+    const suggestedPhotos = checklist?.suggestedPhotos;
+    const { minimum, missing } = checklist
+        ? photoRequirements(checklist, values)
+        : { minimum: 1, missing: [] };
     const [cameraOpen, setCameraOpen] = useState(false);
     const attach = useRef<HTMLInputElement>(null);
-    const target = useRef<string>();
+    const target = useRef<EvidenceTarget>();
     const [queue, setQueue] = useState<UploadEntry[]>([]);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
@@ -39,9 +51,9 @@ export const ReportEvidenceEditor = forwardRef<
     useImperativeHandle(
         ref,
         () => ({
-            open: (findingId, mode) => {
+            open: (destination, mode) => {
                 if (busy || annotating || cameraOpen) return;
-                target.current = findingId;
+                target.current = destination;
                 if (mode === 'camera') setCameraOpen(true);
                 else attach.current?.click();
             },
@@ -77,10 +89,21 @@ export const ReportEvidenceEditor = forwardRef<
                     },
                     { shouldFocus: false },
                 );
-                if (entry.findingId)
+                const destination = entry.target;
+                if (destination && destination.kind !== 'finding') {
+                    getValues(`content.${destination.kind}`)?.marks.forEach((mark, index) => {
+                        if (mark.part === destination.part)
+                            setValue(
+                                `content.${destination.kind}.marks.${index}.photoIds`,
+                                [...mark.photoIds, entry.id],
+                                { shouldDirty: true },
+                            );
+                    });
+                }
+                if (destination?.kind === 'finding')
                     getValues('content.sections').forEach((section, sectionIndex) =>
                         section.findings.forEach((finding, findingIndex) => {
-                            if (finding.id === entry.findingId)
+                            if (finding.id === destination.id)
                                 setValue(
                                     `content.sections.${sectionIndex}.findings.${findingIndex}.photoIds`,
                                     [...finding.photoIds, entry.id],
@@ -101,7 +124,7 @@ export const ReportEvidenceEditor = forwardRef<
         }
         setBusy(false);
     }
-    function select(files: FileList | File[] | null, findingId?: string) {
+    function select(files: FileList | File[] | null, destination?: EvidenceTarget) {
         if (!files || busy) return;
         const selected = Array.from(files);
         if (selected.length + photos.fields.length + queue.length > 100) {
@@ -123,7 +146,7 @@ export const ReportEvidenceEditor = forwardRef<
             id: crypto.randomUUID(),
             file,
             progress: 0,
-            findingId,
+            target: destination,
         }));
         setQueue((current) => [...current, ...entries]);
         void upload(entries);
@@ -139,10 +162,25 @@ export const ReportEvidenceEditor = forwardRef<
                 );
             }),
         );
+        for (const kind of diagramKinds) {
+            getValues(`content.${kind}`)?.marks.forEach((mark, markIndex) => {
+                if (mark.photoIds.includes(removed.id))
+                    setValue(
+                        `content.${kind}.marks.${markIndex}.photoIds`,
+                        mark.photoIds.filter((id) => id !== removed.id),
+                        { shouldDirty: true },
+                    );
+            });
+        }
         photos.remove(index);
     }
     return (
-        <section className="flex flex-col gap-4" aria-label="Photo evidence">
+        <section
+            id="photo-evidence"
+            tabIndex={-1}
+            className="flex min-w-0 flex-col gap-4"
+            aria-label="Photo evidence"
+        >
             {cameraOpen && (
                 <ReportCamera
                     onClose={() => setCameraOpen(false)}
@@ -164,21 +202,26 @@ export const ReportEvidenceEditor = forwardRef<
                 }}
             />
             <h2>Photo evidence ({photos.fields.length}/100)</h2>
-            <p>
-                Suggested coverage:{' '}
-                {(
-                    suggestedPhotos ?? [
-                        'Front',
-                        'Rear',
-                        'Both sides',
-                        'Dashboard',
-                        'Odometer',
-                        'Engine bay',
-                        'Each tire',
-                    ]
-                ).join(', ')}
-                . Link relevant photos to findings below.
-            </p>
+            <div className="rounded-lg border p-3 text-sm" role="status">
+                <strong>
+                    Minimum photos · {values.length}/{minimum}
+                </strong>
+                {missing.length > 0 && (
+                    <p>
+                        Choose a photo view below each uploaded image. Still required ·{' '}
+                        {missing.join(', ')}
+                    </p>
+                )}
+                {!!checklist?.requiredPhotos?.length && !missing.length && (
+                    <p>All required views labelled.</p>
+                )}
+                {!checklist && (
+                    <p>
+                        Suggested views include the front, rear, sides, dashboard, odometer, engine
+                        bay and tyres.
+                    </p>
+                )}
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
                 <Button
                     type="button"
@@ -208,15 +251,15 @@ export const ReportEvidenceEditor = forwardRef<
                     />
                 </div>
             </div>
-            {suggestedPhotos && (
+            {!!suggestedPhotos?.length && (
                 <p>
-                    Photo coverage:{' '}
+                    Suggested views covered ·{' '}
                     {
                         suggestedPhotos.filter((shot) =>
                             values.some((photo) => photo.shot === shot),
                         ).length
                     }
-                    /{suggestedPhotos.length}. Missing:{' '}
+                    /{suggestedPhotos.length}. Remaining ·{' '}
                     {suggestedPhotos
                         .filter((shot) => !values.some((photo) => photo.shot === shot))
                         .join(', ') || 'None'}
@@ -261,7 +304,7 @@ export const ReportEvidenceEditor = forwardRef<
             ))}
             <div className="grid gap-4 md:grid-cols-2">
                 {photos.fields.map((photo, index) => (
-                    <Card key={photo.fieldKey}>
+                    <Card key={photo.fieldKey} id={`evidence-${photo.id}`}>
                         <CardHeader>
                             <CardTitle>Photo {index + 1}</CardTitle>
                         </CardHeader>
@@ -361,8 +404,13 @@ export const ReportEvidenceEditor = forwardRef<
                             {suggestedPhotos?.length ? (
                                 <ReportSelect
                                     name={`content.photos.${index}.shot`}
-                                    label="Suggested shot"
-                                    options={suggestedPhotos.map((shot) => [shot, shot])}
+                                    label="Photo view"
+                                    options={suggestedPhotos.map((shot) => [
+                                        shot,
+                                        checklist?.requiredPhotos?.includes(shot)
+                                            ? shot + ' (required)'
+                                            : shot,
+                                    ])}
                                 />
                             ) : null}
                             <ReportTextField

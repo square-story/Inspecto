@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { InspectionTypeService } from '../services/inspection-type.service';
+import { InspectionTypeRepository } from '../repositories/inspection-type.repository';
 import { afterAll, beforeAll, describe, it, expect } from '@jest/globals';
 import mongoose, { Types } from 'mongoose';
 import { spawn, spawnSync, ChildProcess } from 'child_process';
@@ -104,6 +106,89 @@ integration('report MongoDB transactions (isolated local replica set)', () => {
             report: { status: 'draft', version: 0, ...report },
         });
     }
+    it('versions package scope independently of price and protects booked types', async () => {
+        const service = new InspectionTypeService(new InspectionTypeRepository());
+        const checklist = { ...defaultReportChecklist(), requiredPhotos: ['Front'], minimumPhotos: 2 };
+        const type = await service.createInspectionType({
+            name: 'Used car', price: 200, platformFee: 50, duration: '60 min',
+            features: [' Test drive '], isActive: false, reportChecklist: checklist,
+        });
+        expect(type.reportChecklist?.version).toBe(1);
+        expect(type.features).toEqual(['Test drive']);
+        const id = String(type._id);
+        const booking = await fixture();
+        await inspectionModel.updateOne({ _id: booking._id }, { inspectionType: type._id, reportChecklist: type.reportChecklist });
+        const price = await service.updateInspectionType(id, { price: 250, reportChecklist: checklist });
+        expect(price?.reportChecklist?.version).toBe(1);
+        const changed = await service.updateInspectionType(id, { isActive: true, reportChecklist: { ...checklist, minimumPhotos: 4 } });
+        expect(changed?.reportChecklist?.version).toBe(2);
+        expect((await service.getActiveInspectionTypes())[0]?.reportChecklist?.minimumPhotos).toBe(4);
+        expect((await inspectionModel.findById(booking._id))?.reportChecklist?.minimumPhotos).toBe(2);
+        const stale = {expectedUpdatedAt: new Date(0).toISOString(), price: 350};
+        await expect(service.updateInspectionType(id, stale)).rejects.toThrow('Another admin');
+        await expect(service.updateInspectionType(id, {features: ['  ']})).rejects.toThrow();
+        await expect(service.deleteInspectionType(new Types.ObjectId(id))).rejects.toThrow('bookings');
+    });
+    it('persists all four diagrams and preserves video and shared evidence in the published copy and archive', async () => {
+        const inspection = await fixture();
+        const id = String(inspection._id);
+        const actor = String(inspection.inspector);
+        const content: NonNullable<IInspectionReport['content']> = {
+            sections: [],
+            photos: [{ id: 'detail', publicId: 'test/photo' }],
+            videos: [{ id: '621dda3e-30cd-4cd8-b185-01b3b3bea511', caption: 'Cold start' }],
+            cabin: {
+                template: 'cabin-v1',
+                marks: [{ part: 'door-trims', condition: 'attention', issues: ['Loose'], photoIds: ['detail'] }],
+            },
+            engine: {
+                template: 'engine-v1',
+                marks: [{
+                    part: 'hoses', condition: 'repair_needed', issues: ['Coolant leak'],
+                    note: 'Upper joint', photoIds: ['detail'],
+                }],
+            },
+            tyres: {
+                template: 'tyres-v1',
+                marks: [{
+                    part: 'rear-left', condition: 'attention', issues: ['Low tread'],
+                    pressurePsi: 30.5, treadDepthMm: 2, manufactureYear: 2024, photoIds: ['detail'],
+                }],
+            },
+            exterior: {
+                template: 'exterior-v1',
+                marks: [{ part: 'bonnet', condition: 'damaged', issues: ['Dent'], photoIds: ['detail'] }],
+            },
+        };
+        await inspections.saveReport(id, actor, 0, {
+            version: 0, formatVersion: 2, status: ReportStatus.DRAFT, content,
+        });
+        expect((await inspectionModel.findById(id))?.report?.content).toEqual(content);
+        await inspectionModel.updateOne({ _id: id }, { status: 'completed', 'report.status': 'completed' });
+        const edited = await inspections.beginReportRevision(id, actor, 1, 'Clear diagrams');
+        await inspections.saveReport(id, actor, 2, {
+            ...edited!.report!,
+            content: {
+                ...content,
+                exterior: { template: 'exterior-v1', marks: [] },
+                tyres: { template: 'tyres-v1', marks: [] },
+                engine: { template: 'engine-v1', marks: [] },
+                cabin: { template: 'cabin-v1', marks: [] },
+                videos: [],
+                progress: { current: 'diagrams', completed: ['details'] },
+            },
+        });
+        const current = await inspectionModel.findById(id);
+        expect(current?.report?.content?.exterior?.marks).toEqual([]);
+        expect(current?.report?.content?.tyres?.marks).toEqual([]);
+        expect(current?.report?.content?.engine?.marks).toEqual([]);
+        expect(current?.report?.content?.cabin?.marks).toEqual([]);
+        expect(current?.report?.content?.progress).toEqual({ current: 'diagrams', completed: ['details'] });
+        expect(current?.report?.content?.videos).toEqual([]);
+        expect(await inspections.hasArchivedVideo(id, content.videos![0].id)).toBe(true);
+        expect(current?.publishedReport?.content).toEqual(content);
+        expect((await inspections.listReportRevisions(id))[0].report.content).toEqual(content);
+    });
     it('allows exactly one competing save for a revision', async () => {
         const inspection = await fixture();
         const report: IInspectionReport = {

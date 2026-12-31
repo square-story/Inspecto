@@ -1,4 +1,5 @@
 import type { ReportChecklist } from "@/features/inspection/report-checklist";
+import { isAxiosError } from 'axios';
 import axiosInstance from "@/api/axios";
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 
@@ -35,8 +36,8 @@ export const featchAllInspectionTypes = createAsyncThunk(
         try {
             const response = await axiosInstance.get('/inspection-types');
             return response.data.data;
-        } catch (error: any) {
-            return rejectWithValue(error.response?.data?.message || 'Failed to fetch inspection types');
+        } catch (error) {
+            return rejectWithValue((isAxiosError(error) && error.response?.data?.message) || 'Failed to fetch inspection types');
         }
     }
 )
@@ -47,8 +48,8 @@ export const featchActiveInspectionTypes = createAsyncThunk(
         try {
             const response = await axiosInstance.get('/inspection-types/active');
             return response.data.data;
-        } catch (error: any) {
-            return rejectWithValue(error.response?.data?.message || 'Failed to fetch inspection types');
+        } catch (error) {
+            return rejectWithValue((isAxiosError(error) && error.response?.data?.message) || 'Failed to fetch inspection types');
         }
     }
 )
@@ -59,20 +60,20 @@ export const createInspectionType = createAsyncThunk(
         try {
             const response = await axiosInstance.post('/inspection-types', inspectionTypeData);
             return response.data.data;
-        } catch (error: any) {
-            return rejectWithValue(error.response?.data?.message || 'Failed to create inspection type');
+        } catch (error) {
+            return rejectWithValue((isAxiosError(error) && error.response?.data?.message) || 'Failed to create inspection type');
         }
     }
 )
 
 export const updateInspectionType = createAsyncThunk(
     'inspectionType/update',
-    async ({ id, data }: { id: string, data: Partial<InspectionType> }, { rejectWithValue }) => {
+    async ({ id, data }: { id: string, data: Partial<InspectionType> & {expectedUpdatedAt?:string} }, { rejectWithValue }) => {
         try {
             const response = await axiosInstance.put('/inspection-types/' + id, data);
             return response.data.data;
-        } catch (error: any) {
-            return rejectWithValue(error.response?.data?.message || 'Failed to update inspection type');
+        } catch (error) {
+            return rejectWithValue((isAxiosError(error) && error.response?.data?.message) || 'Failed to update inspection type');
         }
     }
 )
@@ -84,8 +85,8 @@ export const toggleInspectionTypeStatus = createAsyncThunk(
         try {
             const response = await axiosInstance.patch(`/inspection-types/${id}/toggle-status`);
             return response.data.data;
-        } catch (error: any) {
-            return rejectWithValue(error.response?.data?.message || 'Failed to toggle inspection type status');
+        } catch (error) {
+            return rejectWithValue((isAxiosError(error) && error.response?.data?.message) || 'Failed to toggle inspection type status');
         }
     }
 )
@@ -94,10 +95,10 @@ export const deleteInspectionType = createAsyncThunk(
     'inspectionType/delete',
     async (id: string, { rejectWithValue }) => {
         try {
-            const response = await axiosInstance.delete(`/inspection-types/${id}`);
-            return response.data.data;
-        } catch (error: any) {
-            return rejectWithValue(error.response?.data?.message || 'Failed to delete inspection type');
+            await axiosInstance.delete(`/inspection-types/${id}`);
+            return id;
+        } catch (error) {
+            return rejectWithValue((isAxiosError(error) && error.response?.data?.message) || 'Failed to delete inspection type');
         }
     }
 )

@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 
 export interface IInspectionController {
+    uploadVideo: (req: Request, res: Response) => Promise<void>;
+    playVideo: (req: Request, res: Response) => Promise<void>;
     startReportRevision: (req: Request, res: Response) => Promise<void>;
     reportHistory: (req: Request, res: Response) => Promise<void>;
     createInspection: (req: Request, res: Response) => Promise<void>;

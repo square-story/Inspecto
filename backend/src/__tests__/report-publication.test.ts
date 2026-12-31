@@ -6,9 +6,13 @@ import { IInspectionRepository } from '../core/interfaces/repositories/inspectio
 import { IPaymentService } from '../core/interfaces/services/payment.service.interface';
 import inspectionModel from '../models/inspection.model';
 import { generateInspectionPDF } from '../utils/pdf.utils';
-import { uploadToCloudinary } from '../utils/cloudinary.utils';
+import { uploadToCloudinary, storeReportVideo, signedReportVideo } from '../utils/cloudinary.utils';
 jest.mock('../utils/pdf.utils', () => ({ generateInspectionPDF: jest.fn() }));
-jest.mock('../utils/cloudinary.utils', () => ({ uploadToCloudinary: jest.fn() }));
+jest.mock('../utils/cloudinary.utils', () => ({
+    uploadToCloudinary: jest.fn(),
+    storeReportVideo: jest.fn(),
+    signedReportVideo: jest.fn(),
+}));
 const input = {
     mileage: '100',
     exteriorCondition: 'good',
@@ -30,6 +34,9 @@ function setup() {
     const saved = new inspectionModel({ report: { status: 'draft', version: 1 } });
     const repo = {
         findById: jest.fn<IInspectionRepository['findById']>().mockResolvedValue(inspection),
+        hasArchivedVideo: jest
+            .fn<IInspectionRepository['hasArchivedVideo']>()
+            .mockResolvedValue(false),
         saveReport: jest.fn<IInspectionRepository['saveReport']>().mockResolvedValue(saved),
         finishReport: jest.fn<IInspectionRepository['finishReport']>().mockResolvedValue(saved),
         failReport: jest.fn<IInspectionRepository['failReport']>().mockResolvedValue(undefined),
@@ -53,6 +60,37 @@ function setup() {
     };
 }
 describe('report publication', () => {
+    it('scopes uploaded clips and signs only assigned or published evidence', async () => {
+        const { service, repo, id, inspector, inspection } = setup();
+        const user = new Types.ObjectId();
+        inspection.set({ user, status: 'confirmed' });
+        jest.mocked(signedReportVideo).mockReturnValue('signed');
+        await expect(
+            service.uploadVideo(id, String(user), Buffer.from('video')),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        const key = await service.uploadVideo(id, inspector, Buffer.from('video'));
+        expect(storeReportVideo).toHaveBeenCalledWith(
+            `inspection_video/${id}/${key}`,
+            Buffer.from('video'),
+        );
+        expect(await service.playVideo(id, inspector, 'inspector', key)).toBe('signed');
+        const content = { sections: [], photos: [], videos: [{ id: key, caption: 'Start' }] };
+        inspection.set('report', { status: 'draft', content });
+        await expect(service.playVideo(id, String(user), 'user', key)).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        inspection.set('publishedReport', { status: 'completed', content });
+        expect(await service.playVideo(id, String(user), 'user', key)).toBe('signed');
+        await expect(service.playVideo(id, inspector, 'user', key)).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        inspection.set('publishedReport', undefined);
+        repo.hasArchivedVideo.mockResolvedValue(true);
+        expect(await service.playVideo(id, String(user), 'user', key)).toBe('signed');
+        await expect(service.playVideo(id, inspector, 'inspector', '../other')).rejects.toThrow(
+            'Invalid clip',
+        );
+    });
     it('saves drafts without generating PDFs or paying', async () => {
         const { service, payments, id, inspector } = setup();
         await service.write(id, inspector, {}, true, 0);

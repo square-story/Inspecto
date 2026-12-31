@@ -38,7 +38,7 @@ function Finding({
                 </CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-                <ReportTextField name={`${path}.title`} label="Component or finding" />
+                <ReportTextField name={`${path}.title`} label="Component or finding (required)" />
                 <ReportTextField name={`${path}.location`} label="Vehicle location" />
                 <details>
                     <summary>Mark damage location (optional)</summary>
@@ -72,7 +72,7 @@ function Finding({
                 </details>
                 <ReportSelect
                     name={`${path}.outcome`}
-                    label="Assessment"
+                    label="Assessment (required)"
                     options={[
                         ['pending', 'Not assessed yet'],
                         ['assessed', 'Assessed'],
@@ -90,7 +90,7 @@ function Finding({
                     <>
                         <ReportSelect
                             name={`${path}.condition`}
-                            label="Condition"
+                            label="Condition (required)"
                             options={['excellent', 'good', 'fair', 'poor'].map((value) => [
                                 value,
                                 value,
@@ -118,10 +118,18 @@ function Finding({
                         multiline
                     />
                 )}
-                <ReportTextField name={`${path}.observation`} label="Observation" multiline />
+                <ReportTextField
+                    name={`${path}.observation`}
+                    label={finding.severity === 'urgent' ? 'Observation (required)' : 'Observation'}
+                    multiline
+                />
                 <ReportTextField
                     name={`${path}.recommendedAction`}
-                    label="Recommended action"
+                    label={
+                        finding.severity === 'urgent'
+                            ? 'Recommended action (required)'
+                            : 'Recommended action'
+                    }
                     multiline
                 />
                 <fieldset className="flex flex-col gap-3">
@@ -235,7 +243,11 @@ export function ReportSectionEditor({
         keyName: 'fieldKey',
     });
     return (
-        <section className="flex flex-col gap-4" aria-label={`Inspection section ${index + 1}`}>
+        <section
+            id={`edit-section-${index}`}
+            className="flex scroll-mt-4 flex-col gap-4"
+            aria-label={`Inspection section ${index + 1}`}
+        >
             <ReportTextField
                 name={`content.sections.${index}.title`}
                 label={`Section ${index + 1}`}

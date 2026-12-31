@@ -1,6 +1,6 @@
 import { IReportService } from "../core/interfaces/services/report.service.interface";
 import { Request, Response } from "express";
-import { IInspectionInput, InspectionStatus } from "../models/inspection.model";
+import { IInspectionInput } from "../models/inspection.model";
 import { ObjectId } from "mongoose";
 import { IInspectionController } from "../core/interfaces/controllers/inspection.controller.interface";
 import { inject, injectable } from "inversify";
@@ -238,6 +238,24 @@ export class InspectionController implements IInspectionController {
                     message: RESPONSE_MESSAGES.ERROR.INTERNAL_SERVER_ERROR,
                 });
             }
+        }
+    }
+
+    uploadVideo = async (req: Request, res: Response): Promise<void> => {
+        try {
+            const id = await this._reportService.uploadVideo(req.params.inspectionId, req.user?.userId ?? '', req.body);
+            res.status(201).json({ id });
+        } catch (error) {
+            res.status(error instanceof ServiceError ? error.statusCode : 500).json({ message: error instanceof ServiceError ? error.message : 'Video upload failed' });
+        }
+    }
+
+    playVideo = async (req: Request, res: Response): Promise<void> => {
+        try {
+            const url = await this._reportService.playVideo(req.params.inspectionId, req.user?.userId ?? '', req.user?.role ?? '', req.params.clipId);
+            res.set('Cache-Control', 'private, no-store').json({ url });
+        } catch (error) {
+            res.status(error instanceof ServiceError ? error.statusCode : 500).json({ message: error instanceof ServiceError ? error.message : 'Video unavailable' });
         }
     }
 

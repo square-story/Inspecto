@@ -1,4 +1,11 @@
-import { defaultChecklist } from './report-checklist';
+import { engineSchema, cabinSchema } from './report-engine';
+import { tyresSchema } from './report-tyres';
+import {
+    exteriorConditions,
+    exteriorIssues,
+    exteriorParts,
+    type ExteriorPart,
+} from './exterior-template';
 import { z } from 'zod';
 import type { Inspection } from './types';
 import type { ReportContent } from './report-content';
@@ -23,9 +30,9 @@ export const findingSchema = z
             .array(
                 z.object({
                     id: identifier,
-                    label: z.string().min(1).max(160),
+                    label: z.string().trim().min(1).max(160),
                     value: z.number().finite(),
-                    unit: z.string().min(1).max(40),
+                    unit: z.string().trim().min(1).max(40),
                     location: z.string().max(200).optional(),
                 }),
             )
@@ -50,15 +57,19 @@ export const findingSchema = z
                 path: ['reason'],
                 message: 'Explain why this item was not inspected',
             });
-        if (
-            finding.severity === 'urgent' &&
-            (!finding.observation?.trim() || !finding.recommendedAction?.trim())
-        )
-            context.addIssue({
-                code: 'custom',
-                path: ['recommendedAction'],
-                message: 'Urgent findings need an observation and action',
-            });
+        if (finding.severity === 'urgent') {
+            for (const field of ['observation', 'recommendedAction'] as const) {
+                if (!finding[field]?.trim())
+                    context.addIssue({
+                        code: 'custom',
+                        path: [field],
+                        message:
+                            field === 'observation'
+                                ? 'Add an observation'
+                                : 'Add a recommended action',
+                    });
+            }
+        }
     });
 export const reportFormSchema = z.object({
     formatVersion: z.literal(2),
@@ -68,11 +79,49 @@ export const reportFormSchema = z.object({
     additionalNotes: z.string().max(10000).optional(),
     recommendations: z.string().max(10000).optional(),
     content: z.object({
+        engine: engineSchema.optional(),
+        cabin: cabinSchema.optional(),
+        videos: z
+            .array(
+                z.object({ id: z.string().uuid(), caption: z.string().trim().max(240) }).strict(),
+            )
+            .max(5)
+            .refine(
+                (clips) => new Set(clips.map((clip) => clip.id)).size === clips.length,
+                'Duplicate video',
+            )
+            .optional(),
+        progress: z
+            .object({
+                current: z.string().min(1).max(110),
+                completed: z.array(z.string().min(1).max(110)).max(32),
+            })
+            .strict()
+            .optional(),
+        tyres: tyresSchema.optional(),
+        exterior: z
+            .object({
+                template: z.literal('exterior-v1'),
+                marks: z
+                    .array(
+                        z.object({
+                            part: z.custom<ExteriorPart>((value) =>
+                                exteriorParts.some((part) => part.id === value),
+                            ),
+                            condition: z.enum(exteriorConditions),
+                            issues: z.array(z.enum(exteriorIssues)).max(exteriorIssues.length),
+                            note: z.string().trim().max(2000).optional(),
+                            photoIds: z.array(identifier).max(100),
+                        }),
+                    )
+                    .max(exteriorParts.length),
+            })
+            .optional(),
         sections: z
             .array(
                 z.object({
                     id: identifier,
-                    title: z.string().min(1).max(160),
+                    title: z.string().trim().min(1).max(160),
                     findings: z.array(findingSchema).max(100),
                 }),
             )
@@ -126,12 +175,12 @@ export function initialReport(inspection: Inspection): ReportFormValues {
                   })),
               }))
             : components.map((title, index) => ({
-                  id: defaultChecklist().sections[index].id,
+                  id: `section-${title.toLowerCase()}`,
                   title,
                   findings: [
                       {
                           ...newFinding(title),
-                          id: defaultChecklist().sections[index].items[0].id,
+                          id: `check-${title.toLowerCase()}`,
                           ...(report?.[legacyKeys[index]]
                               ? {
                                     outcome: 'assessed' as const,
@@ -188,14 +237,12 @@ export function completionIssues(values: ReportFormValues): ReportIssue[] {
                 add(`${finding.title}: choose a condition.`, `${path}.condition`);
             if (finding.outcome === 'not_inspected' && !finding.reason?.trim())
                 add(`${finding.title}: explain why it was not inspected.`, `${path}.reason`);
-            if (
-                finding.severity === 'urgent' &&
-                (!finding.observation?.trim() || !finding.recommendedAction?.trim())
-            )
-                add(
-                    `${finding.title}: urgent findings need an observation and action.`,
-                    `${path}.observation`,
-                );
+            if (finding.severity === 'urgent') {
+                if (!finding.observation?.trim())
+                    add(`${finding.title}: add an observation.`, `${path}.observation`);
+                if (!finding.recommendedAction?.trim())
+                    add(`${finding.title}: add a recommended action.`, `${path}.recommendedAction`);
+            }
         });
     });
     return issues;

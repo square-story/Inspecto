@@ -7,6 +7,8 @@ export interface IReportWriteResult {
 }
 
 export interface IReportService {
+    uploadVideo(id: string, inspectorId: string, bytes: Buffer): Promise<string>;
+    playVideo(id: string, viewerId: string, role: string, clipId: string): Promise<string>;
     startRevision(
         id: string,
         inspectorId: string,

@@ -1,3 +1,7 @@
+import type { CabinAssessment } from './cabin-template';
+import type { EngineAssessment } from './engine-template';
+import type { TyreAssessment } from './tyres-template';
+import type { ExteriorAssessment } from './exterior-template';
 // Wire contract mirrors backend/src/domain/reporting/report-content.ts.
 // Keep frontend Zod v3 and backend Zod v4 runtime dependencies separate.
 export interface ReportMeasurement {
@@ -40,6 +44,12 @@ export interface ReportSection {
 }
 
 export interface ReportContent {
+    exterior?: ExteriorAssessment;
+    tyres?: TyreAssessment;
+    engine?: EngineAssessment;
+    cabin?: CabinAssessment;
+    videos?: { id: string; caption: string }[];
+    progress?: { current: string; completed: string[] };
     sections: ReportSection[];
     photos: ReportPhoto[];
 }
