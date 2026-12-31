@@ -1,3 +1,4 @@
+import { rupees } from '@/features/inspectionType/price';
 import { Camera, Check, Clock3, ListChecks } from 'lucide-react';
 import { Card } from './ui/card';
 import { Button } from './ui/button';
@@ -6,13 +7,6 @@ import { photoRequirements } from '@/features/inspection/package-schema';
 import type { InspectionType } from '@/features/inspectionType/inspectionTypeSlice';
 
 export type PackageDetails = Omit<InspectionType, '_id' | 'createdAt' | 'updatedAt'>;
-export const rupees = (amount: number) =>
-    new Intl.NumberFormat('en-IN', {
-        style: 'currency',
-        currency: 'INR',
-        minimumFractionDigits: 0,
-    }).format(amount);
-
 export function PackagePreview({ type }: { type: PackageDetails }) {
     const checklist: ReportChecklist = type.reportChecklist ?? defaultChecklist();
     const { minimum } = photoRequirements(checklist, []);

@@ -5,8 +5,8 @@ export default function InspectionManagement() {
 
     return (
         <ContentSection
-            title='Inspection'
-            desc='Complete the step to follow the instruction'
+            title='Book an inspection'
+            desc='Choose your vehicle and compare inspection coverage, duration and total price.'
             scrollAreaClassName=''
         >
             <MultiStepForm />

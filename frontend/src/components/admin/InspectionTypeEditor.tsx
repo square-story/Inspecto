@@ -1,3 +1,4 @@
+import { rupees } from '@/features/inspectionType/price';
 import { useEffect, useRef, useState } from 'react';
 import {
     ArrowLeft,
@@ -8,7 +9,7 @@ import {
     ListChecks,
     Tag,
 } from 'lucide-react';
-import { PackagePreview, type PackageDetails, rupees } from '@/components/InspectionTypeCard';
+import { PackagePreview, type PackageDetails } from '@/components/InspectionTypeCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

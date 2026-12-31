@@ -1,3 +1,4 @@
+import { rupees } from '@/features/inspectionType/price';
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { toast } from 'sonner';
@@ -19,7 +20,7 @@ import {
     CardDescription,
 } from '@/components/ui/card';
 import { InspectionTypeEditor } from '@/components/admin/InspectionTypeEditor';
-import { rupees, type PackageDetails } from '@/components/InspectionTypeCard';
+import type { PackageDetails } from '@/components/InspectionTypeCard';
 import { defaultChecklist } from '@/features/inspection/report-checklist';
 import { photoRequirements } from '@/features/inspection/package-schema';
 import {

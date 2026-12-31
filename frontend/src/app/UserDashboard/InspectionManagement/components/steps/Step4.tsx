@@ -1,3 +1,4 @@
+import { rupees } from '@/features/inspectionType/price';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -91,13 +92,18 @@ const Step4 = () => {
                         />
                         <ReviewSection
                             label="Platform Fee"
-                            value={selectedInspectionType?.platformFee?.toString() || "N/A"}
+                            value={selectedInspectionType ? rupees(selectedInspectionType.platformFee) : "N/A"}
                             icon={Wallet}
                         />
                         <ReviewSection
                             label="Inspector Fee"
-                            value={selectedInspectionType?.price?.toString() || "N/A"}
+                            value={selectedInspectionType ? rupees(selectedInspectionType.price) : "N/A"}
                             icon={LucideWallet}
+                        />
+                        <ReviewSection
+                            label="Package total before wallet credit"
+                            value={selectedInspectionType ? rupees(selectedInspectionType.price + selectedInspectionType.platformFee) : "N/A"}
+                            icon={Wallet}
                         />
                     </div>
 
