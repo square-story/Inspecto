@@ -140,6 +140,15 @@ export function InspectionTypeEditor({ source, copy, onClose, onSave }: Props) {
             setSaving(false);
         }
     }
+    const feeNotice = editing &&
+        (start.price !== draft.price || start.platformFee !== draft.platformFee) && (
+            <Alert>
+                <AlertDescription>
+                    Unsettled bookings use the current fees for payout. To keep existing fees,
+                    duplicate this type and change the copy.
+                </AlertDescription>
+            </Alert>
+        );
     const preview = (
         <Card className="min-w-0 self-start">
             <CardHeader>
@@ -196,8 +205,9 @@ export function InspectionTypeEditor({ source, copy, onClose, onSave }: Props) {
                             <CardHeader>
                                 <CardTitle>Package details</CardTitle>
                                 <CardDescription>
-                                    New packages start inactive. You can make them available at
-                                    review.
+                                    {editing
+                                        ? 'Update terms for this inspection type.'
+                                        : 'New packages start inactive. You can make them available at review.'}
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="flex flex-col gap-4">
@@ -238,6 +248,7 @@ export function InspectionTypeEditor({ source, copy, onClose, onSave }: Props) {
                                         </div>
                                     ))}
                                 </div>
+                                {feeNotice}
                                 <Label htmlFor="duration">Estimated duration</Label>
                                 <Input
                                     id="duration"
@@ -336,6 +347,7 @@ export function InspectionTypeEditor({ source, copy, onClose, onSave }: Props) {
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="flex flex-col gap-4 text-sm">
+                                {feeNotice}
                                 <ol className="flex flex-col gap-2">
                                     {checklist.sections.map((s, i) => (
                                         <li

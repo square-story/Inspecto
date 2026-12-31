@@ -248,7 +248,10 @@ browserTests('built report editor with stubbed API', () => {
                 configurable: true,
             });
             localStorage.setItem('accessToken', 'test-only');
-            localStorage.setItem('role', 'admin');
+            localStorage.setItem(
+                'role',
+                location.pathname.startsWith('/admin/') ? 'admin' : 'user',
+            );
         });
         const writes: unknown[] = [];
         await page.setRequestInterception(true);
@@ -264,12 +267,23 @@ browserTests('built report editor with stubbed API', () => {
                     },
                 });
             if (['fetch', 'xhr'].includes(request.resourceType())) {
-                let data: unknown = [];
+                let data: unknown = request.url().endsWith('/inspection-types') ? { data: [] } : [];
                 if (request.url().includes('/inspection-types') && request.method() === 'POST') {
                     const payload = JSON.parse(request.postData() || '{}');
                     writes.push(payload);
-                    data = { ...payload, _id: String(writes.length) };
+                    data = { data: { ...payload, _id: String(writes.length) } };
                 }
+                if (request.url().includes('/inspection-types/active')) {
+                    data = {
+                        data: writes
+                            .map((item, index) => ({
+                                ...packageSchema.parse(item),
+                                _id: String(index + 1),
+                            }))
+                            .filter((type) => type.isActive),
+                    };
+                }
+                if (request.url().endsWith('/inspections')) data = { inspections: [] };
                 return void request.respond({
                     status: 200,
                     contentType: 'application/json',
@@ -277,7 +291,7 @@ browserTests('built report editor with stubbed API', () => {
                         'Access-Control-Allow-Origin': origin,
                         'Access-Control-Allow-Credentials': 'true',
                     },
-                    body: JSON.stringify({ data }),
+                    body: JSON.stringify(data),
                 });
             }
             if (request.url().startsWith(origin)) return void request.continue();
@@ -339,6 +353,17 @@ browserTests('built report editor with stubbed API', () => {
             isActive: false,
             reportChecklist: saved.reportChecklist,
         });
+        await page.goto(origin + '/user/dashboard/inspection', { waitUntil: 'networkidle0' });
+        await page.waitForSelector('[aria-label="Select Used car"]');
+        expect(await page.$('[aria-label="Select Used car copy"]')).toBeNull();
+        await page.locator('summary').click();
+        const coverage = await page.evaluate(() => document.body.innerText);
+        expect(coverage).toContain('Paint gauge (optional)');
+        expect(coverage).toContain('3+ photos');
+        expect(coverage).toContain('Visual inspection only');
+        await page.locator('[aria-label="Select Used car"]').click();
+        await page.waitForSelector('[aria-label="Select Used car"][aria-pressed="true"]');
+        await fits();
         await page.close();
     }, 30000);
 
