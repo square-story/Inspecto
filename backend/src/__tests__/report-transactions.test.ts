@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { InspectionTypeService } from '../services/inspection-type.service';
+import { InspectionTypeRepository } from '../repositories/inspection-type.repository';
 import { afterAll, beforeAll, describe, it, expect } from '@jest/globals';
 import mongoose, { Types } from 'mongoose';
 import { spawn, spawnSync, ChildProcess } from 'child_process';
@@ -104,6 +106,29 @@ integration('report MongoDB transactions (isolated local replica set)', () => {
             report: { status: 'draft', version: 0, ...report },
         });
     }
+    it('versions package scope independently of price and protects booked types', async () => {
+        const service = new InspectionTypeService(new InspectionTypeRepository());
+        const checklist = { ...defaultReportChecklist(), requiredPhotos: ['Front'], minimumPhotos: 2 };
+        const type = await service.createInspectionType({
+            name: 'Used car', price: 200, platformFee: 50, duration: '60 min',
+            features: [' Test drive '], isActive: false, reportChecklist: checklist,
+        });
+        expect(type.reportChecklist?.version).toBe(1);
+        expect(type.features).toEqual(['Test drive']);
+        const id = String(type._id);
+        const booking = await fixture();
+        await inspectionModel.updateOne({ _id: booking._id }, { inspectionType: type._id, reportChecklist: type.reportChecklist });
+        const price = await service.updateInspectionType(id, { price: 250, reportChecklist: checklist });
+        expect(price?.reportChecklist?.version).toBe(1);
+        const changed = await service.updateInspectionType(id, { isActive: true, reportChecklist: { ...checklist, minimumPhotos: 4 } });
+        expect(changed?.reportChecklist?.version).toBe(2);
+        expect((await service.getActiveInspectionTypes())[0]?.reportChecklist?.minimumPhotos).toBe(4);
+        expect((await inspectionModel.findById(booking._id))?.reportChecklist?.minimumPhotos).toBe(2);
+        const stale = {expectedUpdatedAt: new Date(0).toISOString(), price: 350};
+        await expect(service.updateInspectionType(id, stale)).rejects.toThrow('Another admin');
+        await expect(service.updateInspectionType(id, {features: ['  ']})).rejects.toThrow();
+        await expect(service.deleteInspectionType(new Types.ObjectId(id))).rejects.toThrow('bookings');
+    });
     it('persists all four diagrams and preserves video and shared evidence in the published copy and archive', async () => {
         const inspection = await fixture();
         const id = String(inspection._id);

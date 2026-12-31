@@ -159,8 +159,11 @@ export class ReportService implements IReportService {
         if (inspection.report?.status === ReportStatus.COMPLETED && !recoverableLegacy)
             throw new ServiceError('Report already submitted', undefined, 409);
         const prepared = prepareReportWrite(input, isDraft, inspection.report);
-        if (!isDraft && prepared.content && inspection.reportChecklist)
+        if (!isDraft && inspection.reportChecklist) {
+            if (!prepared.content)
+                throw new ServiceError('Complete the booked checklist before submitting', 'reportData.content');
             assertRequiredChecklist(prepared.content, inspection.reportChecklist);
+        }
         const token = randomUUID();
         const claimed = await this.inspections.saveReport(id, inspectorId, expectedVersion, {
             ...prepared,
