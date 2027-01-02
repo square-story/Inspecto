@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, Paperclip, X } from 'lucide-react';
 import { photoSelectionError } from '@/features/inspection/report-upload';
 import type { ReportPhoto } from '@/features/inspection/report-content';
-import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
+import { useSignedImage } from '@/hooks/useSignedImage';
 import { Button } from '@/components/ui/button';
 import { ReportCamera } from './ReportCamera';
 
@@ -112,32 +112,51 @@ export function PartPhotos({
                     </div>
                 </>
             )}
-            {!!photos.length && (
-                <>
-                    <p className="text-sm">Link existing photos ({selected.length})</p>
-                    <div className="flex gap-2 overflow-x-auto pb-1">
-                        {photos.map((photo, index) => (
-                            <label
-                                key={photo.id}
-                                className="w-24 shrink-0 cursor-pointer rounded-lg border p-1 text-xs has-[:checked]:border-primary [&_img]:h-16 [&_img]:rounded [&_img]:object-cover"
-                            >
-                                <ReportPhotoImage
-                                    publicId={photo.publicId}
-                                    caption={photo.caption}
-                                />
-                                <span className="flex items-center gap-1 pt-2">
-                                    <input
-                                        type="checkbox"
-                                        checked={selected.includes(photo.id)}
-                                        onChange={() => toggle(photo.id)}
-                                    />
-                                    Photo {index + 1}
-                                </span>
-                            </label>
-                        ))}
-                    </div>
-                </>
-            )}
+            <ExistingPhotos photos={photos} selected={selected} toggle={toggle} />
         </fieldset>
+    );
+}
+
+export function PhotoThumbnail({ publicId }: { publicId: string }) {
+    const { imageUrl, error } = useSignedImage(publicId);
+    return imageUrl ? (
+        <img src={imageUrl} alt="" loading="lazy" className="w-full rounded object-cover" />
+    ) : (
+        <span className="text-xs">{error ? 'Unavailable' : 'Loading…'}</span>
+    );
+}
+
+export function ExistingPhotos({
+    photos,
+    selected,
+    toggle,
+}: {
+    photos: ReportPhoto[];
+    selected: string[];
+    toggle: (id: string) => void;
+}) {
+    if (!photos.length) return null;
+    return (
+        <>
+            <p className="text-sm">Link existing photos ({selected.length})</p>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+                {photos.map((photo, index) => (
+                    <label
+                        key={photo.id}
+                        className="w-24 shrink-0 cursor-pointer rounded-lg border p-1 text-xs has-[:checked]:border-primary [&_img]:h-16 [&_img]:rounded [&_img]:object-cover"
+                    >
+                        <PhotoThumbnail publicId={photo.publicId} />
+                        <span className="flex items-center gap-1 pt-2">
+                            <input
+                                type="checkbox"
+                                checked={selected.includes(photo.id)}
+                                onChange={() => toggle(photo.id)}
+                            />
+                            Photo {index + 1}
+                        </span>
+                    </label>
+                ))}
+            </div>
+        </>
     );
 }
