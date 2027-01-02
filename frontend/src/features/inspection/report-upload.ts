@@ -45,3 +45,19 @@ export async function uploadReportPhoto(
     if (!response.data.public_id) throw new Error('Upload returned no image reference');
     return response.data.public_id;
 }
+
+export function photoSelectionError(selected: File[], count: number) {
+    if (selected.length + count > 100) {
+        return 'A report can contain up to 100 photos.';
+    }
+    if (
+        selected.some(
+            (file) =>
+                !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+                file.size > 10 * 1024 * 1024,
+        )
+    ) {
+        return 'Choose JPEG, PNG, or WebP images up to 10 MB each.';
+    }
+    return '';
+}

@@ -503,7 +503,7 @@ export default function InspectionReportPage() {
                                                 key={template.kind}
                                                 template={template}
                                                 disabled={readOnly || saving || conflict}
-                                                pending={uploadsPending}
+                                                pending={uploadsPending || videoPending}
                                                 onEditing={setDiagramOpen}
                                                 onPhoto={(part, mode) =>
                                                     evidence.current?.open(

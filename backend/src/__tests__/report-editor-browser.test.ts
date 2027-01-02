@@ -430,6 +430,58 @@ browserTests('built report editor with stubbed API', () => {
         await page.close();
     }, 30_000);
 
+    it('stages camera and file evidence in a phone sheet and links only saved photos', async () => {
+        const { page, writes, errors } = await openEditor();
+        const dir = await mkdtemp(resolve(tmpdir(), 'inspecto-panel-'));
+        try {
+            page.setDefaultTimeout(6500);
+            await page.setViewport({ width: 360, height: 640, hasTouch: true, isMobile: true });
+            await next(page, '#exterior-condition');
+            const file = `${dir}/detail.png` as const;
+            await page.screenshot({ path: file });
+            const open = async () => {
+                await page.select('#exterior-condition select', 'front-left-door');
+                await page.locator('[role="dialog"] input[value="damaged"]').click();
+            };
+            const attach = async () => {
+                const [chooser] = await Promise.all([
+                    page.waitForFileChooser(),
+                    page.locator('[role="dialog"] button ::-p-text(Attach photos)').click(),
+                ]);
+                await chooser.accept([file]);
+                await page.waitForSelector('[aria-label="Remove new photo 1"]');
+            };
+            await open();
+            await attach();
+            await click(page, 'Cancel');
+            await page.waitForSelector('[role="dialog"]', { hidden: true });
+            await open();
+            expect(await page.$('[aria-label="Remove new photo 1"]')).toBeNull();
+            await page.locator('[role="dialog"] button ::-p-text(Take photo)').click();
+            await click(page, 'Capture photo');
+            await click(page, 'Use photo');
+            await page.waitForSelector('[aria-label="Remove new photo 1"]');
+            await attach();
+            await page.waitForSelector('[aria-label="Remove new photo 2"]');
+            await page.locator('[role="dialog"] input[type="checkbox"]').click();
+            expect(await page.$eval('[role="dialog"]', node => {
+                const save = Array.from(node.querySelectorAll('button')).find(b => b.textContent === 'Save panel')!;
+                return node.scrollWidth <= node.clientWidth && save.getBoundingClientRect().bottom <= innerHeight;
+            })).toBe(true);
+            await click(page, 'Save panel');
+            await page.waitForFunction(() => document.querySelector('[data-recorded-panel]')?.textContent?.includes('Photo 3'));
+            await click(page, 'Save draft');
+            await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+            const content = writes.at(-1)!.reportData.content;
+            expect(content.photos.map(p => p.publicId)).toEqual(['test/photo','test/upload-1','test/upload-2']);
+            expect(content).toMatchObject({exterior:{marks:[{part:'front-left-door',photoIds:content.photos.map(p=>p.id)}]}});
+            expect(errors).toEqual([]);
+        } finally {
+            await rm(dir, {recursive:true, force:true});
+            await page.close();
+        }
+    }, 30000);
+
     it('edits exterior panels by touch and keyboard and persists photo links', async () => {
         const { page, writes, errors } = await openEditor();
         page.setDefaultTimeout(6000);

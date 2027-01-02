@@ -9,7 +9,7 @@ import { Camera } from 'lucide-react';
 import { PhotoAnnotator } from './PhotoAnnotator';
 import { forwardRef, useEffect, useState, useRef, useImperativeHandle } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
-import { uploadReportPhoto } from '@/features/inspection/report-upload';
+import { uploadReportPhoto, photoSelectionError } from '@/features/inspection/report-upload';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -21,7 +21,7 @@ import { ReportTextField, ReportSelect } from './ReportFields';
 type EvidenceTarget =
     { kind: 'finding'; id: string } | { kind: DiagramTemplate['kind']; part: DiagramMark['part'] };
 export interface ReportEvidenceHandle {
-    open: (target: EvidenceTarget, mode: 'camera' | 'attach') => void;
+    open: (target: EvidenceTarget, mode: 'camera' | 'attach' | File[]) => void;
 }
 interface UploadEntry {
     target?: EvidenceTarget;
@@ -48,18 +48,15 @@ export const ReportEvidenceEditor = forwardRef<
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [annotating, setAnnotating] = useState<string>();
-    useImperativeHandle(
-        ref,
-        () => ({
-            open: (destination, mode) => {
-                if (busy || annotating || cameraOpen) return;
-                target.current = destination;
-                if (mode === 'camera') setCameraOpen(true);
-                else attach.current?.click();
-            },
-        }),
-        [busy, annotating, cameraOpen],
-    );
+    useImperativeHandle(ref, () => ({
+        open: (destination, mode) => {
+            if (busy || annotating || cameraOpen) return;
+            if (Array.isArray(mode)) return select(mode, destination);
+            target.current = destination;
+            if (mode === 'camera') setCameraOpen(true);
+            else attach.current?.click();
+        },
+    }));
     useEffect(
         () => onPendingChange(cameraOpen || busy || queue.length > 0 || !!annotating),
         [cameraOpen, busy, queue.length, annotating, onPendingChange],
@@ -127,18 +124,12 @@ export const ReportEvidenceEditor = forwardRef<
     function select(files: FileList | File[] | null, destination?: EvidenceTarget) {
         if (!files || busy) return;
         const selected = Array.from(files);
-        if (selected.length + photos.fields.length + queue.length > 100) {
-            setMessage('A report can contain up to 100 photos.');
-            return;
-        }
-        if (
-            selected.some(
-                (file) =>
-                    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-                    file.size > 10 * 1024 * 1024,
-            )
-        ) {
-            setMessage('Choose JPEG, PNG, or WebP images up to 10 MB each.');
+        const error = photoSelectionError(
+            selected,
+            getValues('content.photos').length + queue.length,
+        );
+        if (error) {
+            setMessage(error);
             return;
         }
         setMessage('');
