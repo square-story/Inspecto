@@ -162,3 +162,8 @@
     @apply opacity-100 transition-opacity duration-300 ease-in-out;
   }
 }
+
+/* Keep keyboard focus and validation targets clear of the report actions. */
+html:has([data-report-footer]) {
+  scroll-padding-bottom: calc(7rem + env(safe-area-inset-bottom));
+}
