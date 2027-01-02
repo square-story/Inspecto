@@ -1,3 +1,4 @@
+import { useRef, useLayoutEffect } from 'react';
 import { Check, LockKeyhole } from 'lucide-react';
 import type { reportSteps } from '@/features/inspection/report-steps';
 
@@ -11,6 +12,13 @@ export function ReportStepBar({
     go: (index: number) => void;
 }) {
     const { steps, index, limit, active } = flow;
+    const strip = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const bar = strip.current;
+        const current = bar?.querySelector<HTMLElement>('[aria-current="step"]');
+        if (bar && current)
+            bar.scrollLeft = current.offsetLeft - (bar.clientWidth - current.offsetWidth) / 2;
+    }, [index]);
     return (
         <nav aria-label="Report progress" className="space-y-3 rounded-xl border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -27,7 +35,7 @@ export function ReportStepBar({
                     />
                 ))}
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div ref={strip} className="relative flex gap-1.5 overflow-x-auto pb-1 md:flex-wrap">
                 {steps.map((step, i) => (
                     <button
                         key={step.key}
@@ -35,7 +43,7 @@ export function ReportStepBar({
                         disabled={disabled || i > limit || i === index}
                         onClick={() => go(i)}
                         aria-current={i === index ? 'step' : undefined}
-                        className={`inline-flex min-h-11 max-w-full items-center gap-1 rounded-md border px-3 text-sm ${i === index ? 'border-primary bg-primary text-primary-foreground' : i > limit ? 'text-muted-foreground' : 'hover:bg-muted'}`}
+                        className={`inline-flex shrink-0 min-h-11 max-w-full items-center gap-1 rounded-md border px-3 text-sm ${i === index ? 'border-primary bg-primary text-primary-foreground' : i > limit ? 'text-muted-foreground' : 'hover:bg-muted'}`}
                     >
                         {i < limit ? (
                             <Check size={15} aria-label="Completed" />

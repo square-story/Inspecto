@@ -5,13 +5,14 @@ import {
     type DiagramMark,
 } from '@/features/inspection/diagram-template';
 import { ReportCamera } from './ReportCamera';
-import { Camera } from 'lucide-react';
+import { PhotoThumbnail } from './PartPhotos';
+import { Camera, Paperclip } from 'lucide-react';
 import { PhotoAnnotator } from './PhotoAnnotator';
 import { forwardRef, useEffect, useState, useRef, useImperativeHandle } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
-import { uploadReportPhoto } from '@/features/inspection/report-upload';
+import { uploadReportPhoto, photoSelectionError } from '@/features/inspection/report-upload';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
+import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
@@ -21,7 +22,7 @@ import { ReportTextField, ReportSelect } from './ReportFields';
 type EvidenceTarget =
     { kind: 'finding'; id: string } | { kind: DiagramTemplate['kind']; part: DiagramMark['part'] };
 export interface ReportEvidenceHandle {
-    open: (target: EvidenceTarget, mode: 'camera' | 'attach') => void;
+    open: (target: EvidenceTarget, mode: 'camera' | 'attach' | File[]) => void;
 }
 interface UploadEntry {
     target?: EvidenceTarget;
@@ -47,19 +48,17 @@ export const ReportEvidenceEditor = forwardRef<
     const [queue, setQueue] = useState<UploadEntry[]>([]);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
+    const [openPhotos, setOpenPhotos] = useState<Record<string, boolean>>({});
     const [annotating, setAnnotating] = useState<string>();
-    useImperativeHandle(
-        ref,
-        () => ({
-            open: (destination, mode) => {
-                if (busy || annotating || cameraOpen) return;
-                target.current = destination;
-                if (mode === 'camera') setCameraOpen(true);
-                else attach.current?.click();
-            },
-        }),
-        [busy, annotating, cameraOpen],
-    );
+    useImperativeHandle(ref, () => ({
+        open: (destination, mode) => {
+            if (busy || annotating || cameraOpen) return;
+            if (Array.isArray(mode)) return select(mode, destination);
+            target.current = destination;
+            if (mode === 'camera') setCameraOpen(true);
+            else attach.current?.click();
+        },
+    }));
     useEffect(
         () => onPendingChange(cameraOpen || busy || queue.length > 0 || !!annotating),
         [cameraOpen, busy, queue.length, annotating, onPendingChange],
@@ -84,7 +83,6 @@ export const ReportEvidenceEditor = forwardRef<
                     {
                         id: entry.id,
                         publicId,
-                        caption: entry.file.name,
                         category: 'overview',
                     },
                     { shouldFocus: false },
@@ -127,18 +125,12 @@ export const ReportEvidenceEditor = forwardRef<
     function select(files: FileList | File[] | null, destination?: EvidenceTarget) {
         if (!files || busy) return;
         const selected = Array.from(files);
-        if (selected.length + photos.fields.length + queue.length > 100) {
-            setMessage('A report can contain up to 100 photos.');
-            return;
-        }
-        if (
-            selected.some(
-                (file) =>
-                    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-                    file.size > 10 * 1024 * 1024,
-            )
-        ) {
-            setMessage('Choose JPEG, PNG, or WebP images up to 10 MB each.');
+        const error = photoSelectionError(
+            selected,
+            getValues('content.photos').length + queue.length,
+        );
+        if (error) {
+            setMessage(error);
             return;
         }
         setMessage('');
@@ -222,54 +214,56 @@ export const ReportEvidenceEditor = forwardRef<
                     </p>
                 )}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2">
                 <Button
                     type="button"
                     id="report-camera"
-                    className="self-end"
+                    className="h-11 px-1"
                     disabled={busy || !!annotating || photos.fields.length + queue.length >= 100}
                     onClick={() => {
                         target.current = undefined;
                         setCameraOpen(true);
                     }}
                 >
-                    <Camera className="mr-2 size-4" aria-hidden="true" />
+                    <Camera className="size-4" aria-hidden="true" />
                     Take photo
                 </Button>
-                <div className="flex flex-col gap-2">
-                    <Label htmlFor="report-attach">Attach photos</Label>
-                    <Input
-                        id="report-attach"
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        multiple
-                        disabled={busy || !!annotating}
-                        onChange={(event) => {
-                            select(event.target.files);
-                            event.target.value = '';
-                        }}
-                    />
-                </div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 px-1"
+                    id="report-attach"
+                    disabled={busy || !!annotating || photos.fields.length + queue.length >= 100}
+                    onClick={() => {
+                        target.current = undefined;
+                        attach.current?.click();
+                    }}
+                >
+                    <Paperclip /> Attach photos
+                </Button>
             </div>
-            {!!suggestedPhotos?.length && (
+            <details className="text-sm text-muted-foreground">
+                <summary className="cursor-pointer py-2">Suggested views and photo limits</summary>
+                {!!suggestedPhotos?.length && (
+                    <p>
+                        Suggested views covered ·{' '}
+                        {
+                            suggestedPhotos.filter((shot) =>
+                                values.some((photo) => photo.shot === shot),
+                            ).length
+                        }
+                        /{suggestedPhotos.length}. Remaining ·{' '}
+                        {suggestedPhotos
+                            .filter((shot) => !values.some((photo) => photo.shot === shot))
+                            .join(', ') || 'None'}
+                        .
+                    </p>
+                )}
                 <p>
-                    Suggested views covered ·{' '}
-                    {
-                        suggestedPhotos.filter((shot) =>
-                            values.some((photo) => photo.shot === shot),
-                        ).length
-                    }
-                    /{suggestedPhotos.length}. Remaining ·{' '}
-                    {suggestedPhotos
-                        .filter((shot) => !values.some((photo) => photo.shot === shot))
-                        .join(', ') || 'None'}
-                    .
+                    Up to 100 photos, 10 MB per file. Images are resized to 1920 pixels for
+                    reporting; check small measurements remain readable.
                 </p>
-            )}
-            <p>
-                Up to 100 photos, 10 MB per file. Images are resized to 1920 pixels for reporting;
-                check small measurements remain readable.
-            </p>
+            </details>
             {message && <p role="alert">{message}</p>}
             {queue.map((entry) => (
                 <div key={entry.id} role="status" className="flex flex-wrap items-center gap-3">
@@ -302,106 +296,182 @@ export const ReportEvidenceEditor = forwardRef<
                     )}
                 </div>
             ))}
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid items-start gap-2 md:grid-cols-2">
                 {photos.fields.map((photo, index) => (
-                    <Card key={photo.fieldKey} id={`evidence-${photo.id}`}>
-                        <CardHeader>
-                            <CardTitle>Photo {index + 1}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="flex flex-col gap-3">
-                            {annotating !== photo.id && (
-                                <ReportPhotoImage
-                                    publicId={values[index]?.publicId || photo.publicId}
-                                    caption={values[index]?.caption}
-                                />
-                            )}
-                            {values[index]?.originalPublicId && (
-                                <details>
-                                    <summary>View original evidence</summary>
-                                    <ReportPhotoImage
-                                        publicId={values[index].originalPublicId!}
-                                        caption="Original evidence"
+                    <Card
+                        className="min-w-0 scroll-mt-4"
+                        key={photo.fieldKey}
+                        id={`evidence-${photo.id}`}
+                    >
+                        <details
+                            className="peer"
+                            onToggle={(event) => {
+                                const expanded = event.currentTarget.open;
+                                setOpenPhotos((current) => ({ ...current, [photo.id]: expanded }));
+                            }}
+                        >
+                            <summary
+                                className="flex min-h-14 cursor-pointer items-center gap-3 p-2 text-sm"
+                                onClick={(event) => {
+                                    if (annotating === photo.id) event.preventDefault();
+                                }}
+                            >
+                                <span className="w-14 shrink-0 [&_img]:h-12">
+                                    <PhotoThumbnail
+                                        publicId={values[index]?.publicId || photo.publicId}
                                     />
-                                </details>
-                            )}
-                            {annotating === photo.id && (
-                                <PhotoAnnotator
-                                    publicId={
-                                        values[index]?.originalPublicId ||
-                                        values[index]?.publicId ||
-                                        photo.publicId
-                                    }
-                                    onCancel={() => setAnnotating(undefined)}
-                                    onSave={async (file) => {
-                                        const publicId = await uploadReportPhoto(file);
-                                        setValue(
-                                            `content.photos.${index}.originalPublicId`,
+                                </span>
+                                <strong>Photo {index + 1}</strong>
+                                <span className="ml-auto text-muted-foreground">
+                                    {annotating === photo.id ? 'Annotating' : 'View / edit'}
+                                </span>
+                            </summary>
+                            <CardContent className="flex flex-col gap-3">
+                                {openPhotos[photo.id] && annotating !== photo.id && (
+                                    <ReportPhotoImage
+                                        publicId={values[index]?.publicId || photo.publicId}
+                                        caption={values[index]?.caption}
+                                    />
+                                )}
+                                {openPhotos[photo.id] && values[index]?.originalPublicId && (
+                                    <details>
+                                        <summary>View original evidence</summary>
+                                        <ReportPhotoImage
+                                            publicId={values[index].originalPublicId!}
+                                            caption="Original evidence"
+                                        />
+                                    </details>
+                                )}
+                                {annotating === photo.id && (
+                                    <PhotoAnnotator
+                                        publicId={
                                             values[index]?.originalPublicId ||
-                                                values[index]?.publicId ||
-                                                photo.publicId,
-                                            { shouldDirty: true },
-                                        );
-                                        setValue(`content.photos.${index}.publicId`, publicId, {
-                                            shouldDirty: true,
-                                        });
-                                        setAnnotating(undefined);
+                                            values[index]?.publicId ||
+                                            photo.publicId
+                                        }
+                                        onCancel={() => setAnnotating(undefined)}
+                                        onSave={async (file) => {
+                                            const publicId = await uploadReportPhoto(file);
+                                            setValue(
+                                                `content.photos.${index}.originalPublicId`,
+                                                values[index]?.originalPublicId ||
+                                                    values[index]?.publicId ||
+                                                    photo.publicId,
+                                                { shouldDirty: true },
+                                            );
+                                            setValue(`content.photos.${index}.publicId`, publicId, {
+                                                shouldDirty: true,
+                                            });
+                                            setAnnotating(undefined);
+                                        }}
+                                    />
+                                )}
+                                <Label htmlFor={`replace-${photo.id}`}>
+                                    Replace this image (keeps finding links)
+                                </Label>
+                                <Input
+                                    id={`replace-${photo.id}`}
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    disabled={busy || !!annotating}
+                                    onChange={async (event) => {
+                                        const file = event.target.files?.[0];
+                                        event.target.value = '';
+                                        if (!file) return;
+                                        if (
+                                            !['image/jpeg', 'image/png', 'image/webp'].includes(
+                                                file.type,
+                                            ) ||
+                                            file.size > 10 * 1024 * 1024
+                                        ) {
+                                            setMessage('Choose an image up to 10 MB.');
+                                            return;
+                                        }
+                                        setBusy(true);
+                                        try {
+                                            const publicId = await uploadReportPhoto(file);
+                                            setValue(`content.photos.${index}.publicId`, publicId, {
+                                                shouldDirty: true,
+                                            });
+                                            setValue(
+                                                `content.photos.${index}.originalPublicId`,
+                                                undefined,
+                                                { shouldDirty: true },
+                                            );
+                                        } catch {
+                                            setMessage(
+                                                'Replacement failed. The existing photo is retained; try again.',
+                                            );
+                                        } finally {
+                                            setBusy(false);
+                                        }
                                     }}
                                 />
-                            )}
-                            <Label htmlFor={`replace-${photo.id}`}>
-                                Replace this image (keeps finding links)
-                            </Label>
-                            <Input
-                                id={`replace-${photo.id}`}
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                disabled={busy || !!annotating}
-                                onChange={async (event) => {
-                                    const file = event.target.files?.[0];
-                                    event.target.value = '';
-                                    if (!file) return;
-                                    if (
-                                        !['image/jpeg', 'image/png', 'image/webp'].includes(
-                                            file.type,
-                                        ) ||
-                                        file.size > 10 * 1024 * 1024
-                                    ) {
-                                        setMessage('Choose an image up to 10 MB.');
-                                        return;
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={busy || !!annotating}
+                                    onClick={() => setAnnotating(photo.id)}
+                                >
+                                    Annotate photo
+                                </Button>
+                                <ReportTextField
+                                    name={`content.photos.${index}.caption`}
+                                    label="Caption"
+                                />
+                                <ReportTextField
+                                    name={`content.photos.${index}.location`}
+                                    label="Photo location"
+                                />
+                                <ReportSelect
+                                    name={`content.photos.${index}.category`}
+                                    label="Category"
+                                    options={[
+                                        'overview',
+                                        'defect',
+                                        'measurement',
+                                        'dashboard',
+                                        'document',
+                                    ].map((value) => [value, value])}
+                                />
+                            </CardContent>
+                            <CardFooter className="flex flex-wrap gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={busy || !!annotating || index === 0}
+                                    onClick={() => photos.move(index, index - 1)}
+                                >
+                                    Move earlier
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={
+                                        busy || !!annotating || index === photos.fields.length - 1
                                     }
-                                    setBusy(true);
-                                    try {
-                                        const publicId = await uploadReportPhoto(file);
-                                        setValue(`content.photos.${index}.publicId`, publicId, {
-                                            shouldDirty: true,
-                                        });
-                                        setValue(
-                                            `content.photos.${index}.originalPublicId`,
-                                            undefined,
-                                            { shouldDirty: true },
-                                        );
-                                    } catch {
-                                        setMessage(
-                                            'Replacement failed. The existing photo is retained; try again.',
-                                        );
-                                    } finally {
-                                        setBusy(false);
-                                    }
-                                }}
-                            />
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={busy || !!annotating}
-                                onClick={() => setAnnotating(photo.id)}
+                                    onClick={() => photos.move(index, index + 1)}
+                                >
+                                    Move later
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={busy || !!annotating}
+                                    onClick={() => remove(index)}
+                                >
+                                    Remove photo
+                                </Button>
+                            </CardFooter>
+                        </details>
+                        {suggestedPhotos?.length ? (
+                            <div
+                                className={
+                                    checklist?.requiredPhotos?.length
+                                        ? 'px-3 pb-3'
+                                        : 'hidden px-3 pb-3 peer-open:block'
+                                }
                             >
-                                Annotate photo
-                            </Button>
-                            <ReportTextField
-                                name={`content.photos.${index}.caption`}
-                                label="Caption"
-                            />
-                            {suggestedPhotos?.length ? (
                                 <ReportSelect
                                     name={`content.photos.${index}.shot`}
                                     label="Photo view"
@@ -412,51 +482,8 @@ export const ReportEvidenceEditor = forwardRef<
                                             : shot,
                                     ])}
                                 />
-                            ) : null}
-                            <ReportTextField
-                                name={`content.photos.${index}.location`}
-                                label="Photo location"
-                            />
-                            <ReportSelect
-                                name={`content.photos.${index}.category`}
-                                label="Category"
-                                options={[
-                                    'overview',
-                                    'defect',
-                                    'measurement',
-                                    'dashboard',
-                                    'document',
-                                ].map((value) => [value, value])}
-                            />
-                        </CardContent>
-                        <CardFooter className="flex flex-wrap gap-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={busy || !!annotating || index === 0}
-                                onClick={() => photos.move(index, index - 1)}
-                            >
-                                Move earlier
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={
-                                    busy || !!annotating || index === photos.fields.length - 1
-                                }
-                                onClick={() => photos.move(index, index + 1)}
-                            >
-                                Move later
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={busy || !!annotating}
-                                onClick={() => remove(index)}
-                            >
-                                Remove photo
-                            </Button>
-                        </CardFooter>
+                            </div>
+                        ) : null}
                     </Card>
                 ))}
             </div>

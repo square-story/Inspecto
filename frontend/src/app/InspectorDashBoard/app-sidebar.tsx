@@ -11,6 +11,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    useSidebar,
 } from "@/components/ui/sidebar";
 import { NavUser } from "@/app/InspectorDashBoard/layout/nav-user";
 import { useSelector } from "react-redux";
@@ -43,6 +44,11 @@ const items = [
 export function AppSidebar() {
     const location = useLocation();
     const navigate = useNavigate();
+    const { isMobile, setOpenMobile } = useSidebar();
+    function openPage(route: string) {
+        if (isMobile) setOpenMobile(false);
+        navigate(route);
+    }
     const inspector = useSelector((state: RootState) => state.inspector);
 
     return (
@@ -57,7 +63,7 @@ export function AppSidebar() {
                                     key={item.title}
                                     className={location.pathname.startsWith(item.route) ? "active" : ""}
                                 >
-                                    <SidebarMenuButton tooltip={item.title} onClick={() => navigate(item.route)}>
+                                    <SidebarMenuButton tooltip={item.title} onClick={() => openPage(item.route)}>
                                         <item.icon />
                                         <span>{item.title}</span>
                                     </SidebarMenuButton>

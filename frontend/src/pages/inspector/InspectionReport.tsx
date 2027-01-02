@@ -40,6 +40,21 @@ import {
 const AUTOSAVE_IDLE_MS = 15_000;
 
 export type InspectionFormValues = ReportFormValues;
+function revealField(element: HTMLElement) {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+        if (parent.hidden && parent.id) {
+            document
+                .querySelector<HTMLButtonElement>(`[aria-controls="${CSS.escape(parent.id)}"]`)
+                ?.click();
+        }
+    }
+    requestAnimationFrame(() => {
+        element.focus({ preventScroll: true });
+        element.scrollIntoView({ block: 'center' });
+    });
+}
+
 function ReportJumpBar() {
     return (
         <nav
@@ -503,7 +518,7 @@ export default function InspectionReportPage() {
                                                 key={template.kind}
                                                 template={template}
                                                 disabled={readOnly || saving || conflict}
-                                                pending={uploadsPending}
+                                                pending={uploadsPending || videoPending}
                                                 onEditing={setDiagramOpen}
                                                 onPhoto={(part, mode) =>
                                                     evidence.current?.open(
@@ -540,8 +555,14 @@ export default function InspectionReportPage() {
                                                     .filter((item) => item.required)
                                                     .map((item) => item.id),
                                         )}
-                                        onPhotoAction={(id, mode) =>
-                                            evidence.current?.open({ kind: 'finding', id }, mode)
+                                        onPhotoAction={
+                                            uploadsPending || videoPending
+                                                ? undefined
+                                                : (id, mode) =>
+                                                      evidence.current?.open(
+                                                          { kind: 'finding', id },
+                                                          mode,
+                                                      )
                                         }
                                         remove={() => removeSection(active.section!)}
                                     />
@@ -589,12 +610,15 @@ export default function InspectionReportPage() {
                                 />
                             </fieldset>
                             {active.issues.length > 0 && (
-                                <div
+                                <details
                                     id="step-issues"
-                                    role="status"
+                                    key={active.key}
+                                    open={active.issues.length <= 2}
                                     className="scroll-mt-20 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm"
                                 >
-                                    <h3 className="font-semibold">Complete before continuing</h3>
+                                    <summary className="cursor-pointer font-semibold">
+                                        Complete before continuing ({active.issues.length})
+                                    </summary>
                                     <ul className="mt-2 list-disc space-y-1 pl-5">
                                         {active.issues.map((issue, i) => (
                                             <li key={i}>
@@ -607,10 +631,7 @@ export default function InspectionReportPage() {
                                                             const element = document.getElementById(
                                                                 issue.target!,
                                                             );
-                                                            element?.focus();
-                                                            element?.scrollIntoView({
-                                                                block: 'center',
-                                                            });
+                                                            if (element) revealField(element);
                                                         }}
                                                     >
                                                         {issue.message}
@@ -621,18 +642,37 @@ export default function InspectionReportPage() {
                                             </li>
                                         ))}
                                     </ul>
-                                </div>
+                                </details>
                             )}
-                            <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-background py-3">
+                            <div
+                                data-report-footer
+                                className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-background pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] [&_button]:min-h-11 [&_button]:px-2"
+                            >
                                 <p
                                     role="status"
                                     className="flex basis-full flex-wrap justify-between gap-1 text-xs"
                                 >
-                                    {pendingWork
-                                        ? 'Finish evidence or close the editor to continue'
-                                        : saveMessage}
+                                    {pendingWork ? (
+                                        uploadsPending ? (
+                                            <a href="#photo-evidence" className="underline">
+                                                Finish photo work to continue
+                                            </a>
+                                        ) : (
+                                            'Finish evidence or close the editor to continue'
+                                        )
+                                    ) : (
+                                        saveMessage
+                                    )}
                                     {active.issues.length > 0 && !pendingWork && (
-                                        <a href="#step-issues" className="font-medium underline">
+                                        <a
+                                            href="#step-issues"
+                                            onClick={() =>
+                                                document
+                                                    .getElementById('step-issues')
+                                                    ?.setAttribute('open', '')
+                                            }
+                                            className="font-medium underline"
+                                        >
                                             View missing fields ({active.issues.length})
                                         </a>
                                     )}

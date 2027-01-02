@@ -66,6 +66,7 @@ browserTests('built report editor with stubbed API', () => {
     async function openEditor(
         hold: {
             tyreChecklist?: boolean;
+            startWithPendingChecks?: boolean;
             checklist?: ReportChecklist;
             upload?: Promise<void>;
             draft?: Promise<void>;
@@ -111,6 +112,21 @@ browserTests('built report editor with stubbed API', () => {
                 photos: [{ id: 'photo', publicId: 'test/photo', caption: 'Brake evidence' }],
             },
         };
+        if (hold.startWithPendingChecks && hold.checklist) {
+            Object.assign(report.content, {
+                sections: hold.checklist.sections.map(({ id, title, items }) => ({
+                    id,
+                    title,
+                    findings: items.map((item) => ({
+                        id: item.id,
+                        title: item.title,
+                        outcome: 'pending',
+                        photoIds: [],
+                        measurements: [],
+                    })),
+                })),
+            });
+        }
         const inspection = {
             _id: '507f1f77bcf86cd799439011',
             bookingReference: 'BROWSER-TEST',
@@ -308,6 +324,9 @@ browserTests('built report editor with stubbed API', () => {
         await page.goto(origin + '/admin/dashboard/inspection-types', {
             waitUntil: 'networkidle0',
         });
+        await page.tap('[data-sidebar="trigger"]');
+        await page.locator('[data-mobile="true"] button ::-p-text(Inspection Types)').click();
+        await page.waitForSelector('[data-mobile="true"]', { hidden: true });
         await click(page, 'New inspection type');
         await page.waitForSelector('#type-name');
         expect(await locked()).toBe(true);
@@ -430,6 +449,165 @@ browserTests('built report editor with stubbed API', () => {
         await page.close();
     }, 30_000);
 
+    it('closes the mobile menu after navigation and after selecting the current page', async () => {
+        const { page, errors } = await openEditor();
+        page.setDefaultTimeout(6000);
+        await page.setViewport({ width: 375, height: 740, hasTouch: true, isMobile: true });
+        for (let i = 0; i < 2; i++) {
+            await page.tap('[data-sidebar="trigger"]');
+            await page.waitForSelector('[data-mobile="true"]');
+            await page.locator('[data-mobile="true"] button ::-p-text(Settings)').click();
+            await page.waitForFunction(() => location.pathname === '/inspector/dashboard/settings');
+            await page.waitForSelector('[data-mobile="true"]', { hidden: true });
+        }
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 25000);
+
+    it('rates a standard section without duplicating diagram notes or bypassing limitations', async () => {
+        const { page, writes, errors } = await openEditor({
+            checklist: standardChecklist(),
+            startWithPendingChecks: true,
+        });
+        page.setDefaultTimeout(6000);
+        await page.setViewport({ width: 360, height: 640, hasTouch: true, isMobile: true });
+        await next(page, '#exterior-condition');
+        await page.tap('a[href="#exterior-condition"]');
+        await page.waitForFunction(
+            () => document.getElementById('exterior-condition')!.getBoundingClientRect().top < 45,
+        );
+        await page.tap('[data-panel="front-left-door"]');
+        await page.locator('[role="dialog"] input[value="damaged"]').click();
+        await page.type('[role="dialog"] textarea', 'Small crease');
+        await click(page, 'Save panel');
+        await next(page, '#edit-section-0');
+        const root = '#edit-section-0';
+        expect(await page.$eval(root, (el) => el.textContent)).toContain('0 / 5 checked');
+        expect(await page.$eval(root, (el) => el.textContent?.split('Small crease').length)).toBe(
+            2,
+        );
+        expect(await page.$$eval(root + ' input[id$=".title"]', (nodes) => nodes.length)).toBe(0);
+        expect(
+            await page.$$eval(
+                root + ' article textarea',
+                (nodes) => nodes.filter((n) => !n.closest('[hidden]')).length,
+            ),
+        ).toBe(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+            360,
+        );
+        for (const [i, label] of ['Fair', 'Good', 'Excellent', 'N/A', 'Not inspected'].entries()) {
+            const group = `[id="content.sections.0.findings.${i}.outcome"]`;
+            await page.$eval(group, (el) => el.scrollIntoView({ block: 'center' }));
+            await page.locator(group + ` button ::-p-text(${label})`).click();
+        }
+        expect(await page.$eval(root, (el) => el.textContent)).toContain('4 / 5 checked');
+        await page.$eval('#step-issues a', (el) => el.scrollIntoView({ block: 'center' }));
+        await page.locator('#step-issues a').click();
+        await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA');
+        expect(await page.evaluate(() => document.activeElement?.id)).toMatch(/\.reason$/);
+        await page.keyboard.type('No water');
+        await next(page, '#edit-section-1');
+        const data = writes[writes.length - 1].reportData.content;
+        expect(data.sections[0].findings).toMatchObject([
+            { condition: 'fair' },
+            { condition: 'good' },
+            { condition: 'excellent' },
+            { outcome: 'not_applicable' },
+            { outcome: 'not_inspected', reason: 'No water' },
+        ]);
+        expect(data).toMatchObject({ exterior: { marks: [{ note: 'Small crease' }] } });
+        expect(errors).toEqual([]);
+        await page.close();
+    }, 30000);
+
+    it('stages camera and file evidence in a phone sheet and links only saved photos', async () => {
+        const { page, writes, errors } = await openEditor();
+        const dir = await mkdtemp(resolve(tmpdir(), 'inspecto-panel-'));
+        try {
+            page.setDefaultTimeout(6500);
+            await page.setViewport({ width: 360, height: 640, hasTouch: true, isMobile: true });
+            await next(page, '#exterior-condition');
+            const file = `${dir}/detail.png` as const;
+            await page.screenshot({ path: file });
+            const open = async () => {
+                await page.select('#exterior-condition select', 'front-left-door');
+                await page.locator('[role="dialog"] input[value="damaged"]').click();
+            };
+            const attach = async () => {
+                const [chooser] = await Promise.all([
+                    page.waitForFileChooser(),
+                    page.locator('[role="dialog"] button ::-p-text(Attach photos)').click(),
+                ]);
+                await chooser.accept([file]);
+                await page.waitForSelector('[aria-label="Remove new photo 1"]');
+            };
+            await open();
+            await page.focus('[role="dialog"] textarea');
+            // Simulate a keyboard that only resizes the visual viewport.
+            await page.evaluate(() => {
+                Object.defineProperty(window.visualViewport!, 'height', {
+                    value: 340,
+                    configurable: true,
+                });
+                window.visualViewport!.dispatchEvent(new Event('resize'));
+            });
+            await page.waitForFunction(() => {
+                const dialog = document.querySelector('[role="dialog"]')!;
+                const bounds = dialog.getBoundingClientRect();
+                return bounds.top >= 0 && bounds.bottom <= 341;
+            });
+            await page.evaluate(() => {
+                Reflect.deleteProperty(window.visualViewport!, 'height');
+                window.visualViewport!.dispatchEvent(new Event('resize'));
+            });
+            await attach();
+            await click(page, 'Cancel');
+            await page.waitForSelector('[role="dialog"]', { hidden: true });
+            await open();
+            expect(await page.$('[aria-label="Remove new photo 1"]')).toBeNull();
+            await page.locator('[role="dialog"] button ::-p-text(Take photo)').click();
+            await click(page, 'Capture photo');
+            await click(page, 'Use photo');
+            await page.waitForSelector('[aria-label="Remove new photo 1"]');
+            await attach();
+            await page.waitForSelector('[aria-label="Remove new photo 2"]');
+            await page.locator('[role="dialog"] input[type="checkbox"]').click();
+            expect(
+                await page.$eval('[role="dialog"]', (node) => {
+                    const save = Array.from(node.querySelectorAll('button')).find(
+                        (b) => b.textContent === 'Save panel',
+                    )!;
+                    return (
+                        node.scrollWidth <= node.clientWidth &&
+                        save.getBoundingClientRect().bottom <= innerHeight
+                    );
+                }),
+            ).toBe(true);
+            await click(page, 'Save panel');
+            await page.waitForFunction(() =>
+                document.querySelector('[data-recorded-panel]')?.textContent?.includes('Photo 3'),
+            );
+            await click(page, 'Save draft');
+            await page.waitForFunction(() => document.body.textContent?.includes('Saved at'));
+            const content = writes[writes.length - 1].reportData.content;
+            expect(content.photos.map((p) => p.publicId)).toEqual([
+                'test/photo',
+                'test/upload-1',
+                'test/upload-2',
+            ]);
+            expect(content).toMatchObject({
+                exterior: {
+                    marks: [{ part: 'front-left-door', photoIds: content.photos.map((p) => p.id) }],
+                },
+            });
+            expect(errors).toEqual([]);
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+            await page.close();
+        }
+    }, 30000);
+
     it('edits exterior panels by touch and keyboard and persists photo links', async () => {
         const { page, writes, errors } = await openEditor();
         page.setDefaultTimeout(6000);
@@ -514,6 +692,7 @@ browserTests('built report editor with stubbed API', () => {
             document.querySelector(':target')?.textContent?.includes('Crease near handle'),
         );
         await returnToDiagrams(page);
+        await page.locator('#evidence-photo > details > summary').click();
         await click(page, 'Remove photo');
         await page.waitForFunction(
             () => document.querySelectorAll('[data-recorded-panel] a').length === 1,
@@ -720,6 +899,7 @@ browserTests('built report editor with stubbed API', () => {
                 ),
         );
         await returnToDiagrams(page);
+        await page.locator('#evidence-photo > details > summary').click();
         await click(page, 'Remove photo');
         await page.waitForFunction(
             () =>
@@ -900,6 +1080,7 @@ browserTests('built report editor with stubbed API', () => {
         await page.locator('input[value="ok"]').click();
         await click(page, 'Cancel');
         expect(await page.$eval(hoseRow, (node) => node.textContent)).toContain('Repair needed');
+        await page.locator('#evidence-photo > details > summary').click();
         await click(page, 'Remove photo');
         await page.waitForFunction(
             () => document.querySelectorAll('[data-recorded-component="hoses"] a').length === 1,
@@ -977,6 +1158,7 @@ browserTests('built report editor with stubbed API', () => {
         });
         await page.reload();
         await page.waitForSelector('#edit-section-0');
+        await page.locator('#edit-section-0 article button[aria-controls$=".details"]').click();
         await click(page, 'Add measurement');
         await page.waitForSelector('input[type="number"]');
         expect(await disabled()).toBe(true);
@@ -997,6 +1179,9 @@ browserTests('built report editor with stubbed API', () => {
         page.setDefaultTimeout(6000);
         await next(page, '#interior-cabin');
         await next(page, '#edit-section-0');
+        const details = '#edit-section-0 article button[aria-controls$=".details"]';
+        await page.locator(details).click();
+        await page.$eval('[id$=".severity"]', (el) => el.scrollIntoView({ block: 'center' }));
         await page.locator('[id$=".severity"]').click();
         await page.locator('[role="option"] ::-p-text(Urgent)').click();
         await page.waitForSelector('a[href="#step-issues"]');
@@ -1008,7 +1193,10 @@ browserTests('built report editor with stubbed API', () => {
         expect(await page.evaluate(() => document.body.textContent)).toContain('Unsaved changes');
         await page.locator('textarea[id$=".observation"]').fill('Pads worn');
         expect(await missing()).toEqual(['recommendedAction']);
+        await page.locator(details).click();
+        await page.$eval('#step-issues a', (el) => el.scrollIntoView({ block: 'center' }));
         await page.locator('#step-issues a').click();
+        await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA');
         expect(await page.evaluate(() => document.activeElement?.id)).toMatch(
             /\.recommendedAction$/,
         );
@@ -1091,6 +1279,7 @@ browserTests('built report editor with stubbed API', () => {
         );
         await click(page, 'Continue editing');
         await click(page, 'Remove video');
+        await page.locator('#evidence-photo > details > summary').click();
         await click(page, 'Remove photo');
         await page.waitForFunction(() =>
             document.body.textContent?.includes('Attach at least one evidence photo'),
@@ -1205,6 +1394,7 @@ browserTests('built report editor with stubbed API', () => {
 
     it('draws visible marks, undoes them and preserves the original on save', async () => {
         const { page, writes, errors } = await openEditor();
+        await page.locator('#evidence-photo > details > summary').click();
         await click(page, 'Annotate photo');
         const selector = 'canvas[aria-label^="Photo annotation"]';
         await page.waitForSelector(selector, { visible: true });

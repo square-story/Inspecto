@@ -5,7 +5,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     return (
         <SidebarProvider>
             <AppSidebar />
-            <main className="w-full flex-grow">
+            <main className="min-w-0 flex-1">
                 {children}
             </main>
         </SidebarProvider>

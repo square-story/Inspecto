@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { Camera, Paperclip, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
@@ -10,7 +10,7 @@ import {
     type DiagramScene,
 } from '@/features/inspection/diagram-template';
 import { VehicleDiagram } from '@/components/reports/VehicleDiagram';
-import { ReportPhotoImage } from '@/components/reports/ReportPhoto';
+import { PartPhotos } from './PartPhotos';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -55,7 +55,7 @@ interface PartProps {
     mark?: DiagramMark;
     photos: ReportPhoto[];
     onClose: () => void;
-    onCommit: (mark?: MarkDraft) => void;
+    onCommit: (mark?: MarkDraft, files?: File[]) => void;
     restoreFocus: () => void;
 }
 
@@ -69,9 +69,29 @@ function PartSheet({
     onCommit,
     restoreFocus,
 }: PartProps) {
+    // A phone keyboard can shrink the visual viewport without changing CSS viewport units.
+    const [sheetNode, setSheetNode] = useState<HTMLDivElement | null>(null);
+    useEffect(() => {
+        const viewport = window.visualViewport;
+        const node = sheetNode;
+        if (!viewport || !node) return;
+        const fitSheet = () => {
+            const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+            node.style.bottom = `${inset}px`;
+            node.style.maxHeight = `${Math.floor(viewport.height * 0.94)}px`;
+        };
+        fitSheet();
+        viewport.addEventListener('resize', fitSheet);
+        viewport.addEventListener('scroll', fitSheet);
+        return () => {
+            viewport.removeEventListener('resize', fitSheet);
+            viewport.removeEventListener('scroll', fitSheet);
+        };
+    }, [sheetNode]);
     const [condition, setCondition] = useState(mark?.condition);
     const [issues, setIssues] = useState<Issue[]>(mark?.issues ?? []);
     const [note, setNote] = useState(mark?.note ?? '');
+    const [files, setFiles] = useState<File[]>([]);
     const [photoIds, setPhotoIds] = useState(mark?.photoIds ?? []);
     const showReadings = template.kind === 'tyres' && part !== 'rims';
     const [depth, setDepth] = useState(
@@ -99,30 +119,33 @@ function PartSheet({
             }}
         >
             <SheetContent
+                ref={setSheetNode}
                 side="bottom"
-                className="mx-auto flex max-h-[92dvh] max-w-2xl flex-col gap-4 rounded-t-2xl p-4 sm:p-6"
+                onInteractOutside={(event) => {
+                    if (files.length) event.preventDefault();
+                }}
+                className="mx-auto flex max-h-[94dvh] max-w-2xl flex-col gap-3 overflow-hidden rounded-t-2xl p-3 sm:p-5"
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
                     restoreFocus();
                 }}
             >
-                <SheetHeader className="pr-8 text-left">
+                <SheetHeader className="shrink-0 pr-8 text-left">
                     <SheetTitle>
                         {template.parts.find((item) => item.id === part)?.label}
                     </SheetTitle>
-                    <SheetDescription>
-                        Save this {template.noun} to the draft, then take or attach new photos from
-                        its row.
+                    <SheetDescription className="sr-only">
+                        Record condition, issues and photos.
                     </SheetDescription>
                 </SheetHeader>
-                <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain px-1 pb-2">
+                <div className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain px-1 pb-2 [scrollbar-width:thin] [color-scheme:light] dark:[color-scheme:dark]">
                     <fieldset>
                         <legend className="mb-2 text-sm font-semibold">Condition (required)</legend>
-                        <div className="grid gap-2 min-[400px]:grid-cols-2">
+                        <div className="grid grid-cols-2 gap-2">
                             {template.conditions.map((value) => (
                                 <label
                                     key={value}
-                                    className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-2 text-sm ${condition === value ? 'border-primary bg-muted' : ''}`}
+                                    className={`flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border p-1 text-xs sm:gap-2 sm:p-2 sm:text-sm ${condition === value ? 'border-primary bg-muted' : ''}`}
                                 >
                                     <input
                                         type="radio"
@@ -228,49 +251,17 @@ function PartSheet({
                             maxLength={2000}
                             value={note}
                             onChange={(event) => setNote(event.target.value)}
-                            placeholder={
-                                template.kind === 'engine'
-                                    ? 'Describe the location, fluid, readings with units or other visible signs.'
-                                    : 'Describe the location and extent of any damage.'
-                            }
                         />
                     </label>
-                    {photos.length > 0 && (
-                        <fieldset>
-                            <legend className="mb-2 text-sm font-semibold">
-                                Link existing photos ({photoIds.length})
-                            </legend>
-                            <div className="grid gap-2 sm:grid-cols-2">
-                                {photos.map((photo, index) => (
-                                    <div
-                                        key={photo.id}
-                                        className="flex min-w-0 items-center gap-2 rounded-lg border p-2"
-                                    >
-                                        <div className="w-14 shrink-0 [&_img]:h-12 [&_img]:rounded [&_img]:object-cover">
-                                            <ReportPhotoImage
-                                                publicId={photo.publicId}
-                                                caption={photo.caption}
-                                            />
-                                        </div>
-                                        <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
-                                            <input
-                                                type="checkbox"
-                                                checked={photoIds.includes(photo.id)}
-                                                onChange={() =>
-                                                    setPhotoIds(toggle(photoIds, photo.id))
-                                                }
-                                            />
-                                            <span className="min-w-0 break-words">
-                                                Photo {index + 1} · {photo.caption || 'No caption'}
-                                            </span>
-                                        </label>
-                                    </div>
-                                ))}
-                            </div>
-                        </fieldset>
-                    )}
+                    <PartPhotos
+                        photos={photos}
+                        selected={photoIds}
+                        toggle={(id) => setPhotoIds(toggle(photoIds, id))}
+                        files={files}
+                        change={setFiles}
+                    />
                 </div>
-                <div className="flex flex-wrap justify-end gap-2 border-t pt-3 pb-[env(safe-area-inset-bottom)]">
+                <div className="flex shrink-0 flex-wrap justify-end gap-1 border-t pt-2 pb-[env(safe-area-inset-bottom)] [&_button]:min-h-11 [&_button]:px-2">
                     {mark && (
                         <Button
                             type="button"
@@ -289,16 +280,19 @@ function PartSheet({
                         disabled={!condition || invalidDepth || invalidPressure || invalidYear}
                         onClick={() =>
                             condition &&
-                            onCommit({
-                                part,
-                                condition,
-                                issues,
-                                note: note.trim(),
-                                photoIds,
-                                ...(showReadings
-                                    ? { treadDepthMm, pressurePsi, manufactureYear }
-                                    : {}),
-                            })
+                            onCommit(
+                                {
+                                    part,
+                                    condition,
+                                    issues,
+                                    note: note.trim(),
+                                    photoIds,
+                                    ...(showReadings
+                                        ? { treadDepthMm, pressurePsi, manufactureYear }
+                                        : {}),
+                                },
+                                files,
+                            )
                         }
                     >
                         Save {template.noun}
@@ -310,7 +304,7 @@ function PartSheet({
 }
 
 type EditingProps = {
-    onPhoto: (part: Part, mode: 'camera' | 'attach') => void;
+    onPhoto: (part: Part, mode: 'camera' | 'attach' | File[]) => void;
     disabled: boolean;
     pending: boolean;
     onEditing: (editing: boolean) => void;
@@ -318,7 +312,7 @@ type EditingProps = {
 
 function useDiagramEditor(
     template: DiagramTemplate,
-    { disabled, pending, onEditing }: Omit<EditingProps, 'onPhoto'>,
+    { disabled, pending, onEditing, onPhoto }: EditingProps,
 ) {
     const { control, setValue } = useFormContext<ReportFormValues>();
     const marks = useWatch({ control, name: `content.${template.kind}` as const })?.marks ?? [];
@@ -338,7 +332,7 @@ function useDiagramEditor(
         setSelected(undefined);
         onEditing(false);
     }
-    function commit(mark?: MarkDraft) {
+    function commit(mark?: MarkDraft, files?: File[]) {
         if (locked) return;
         const updated: (DiagramMark | MarkDraft)[] = marks.filter((item) => item.part !== selected);
         if (mark) updated.push(mark);
@@ -351,6 +345,7 @@ function useDiagramEditor(
             return;
         }
         setValue(`content.${template.kind}`, parsed.data, { shouldDirty: true });
+        if (mark && files?.length) onPhoto(mark.part, files);
         close();
         const label = template.parts.find((part) => part.id === selected)?.label;
         toast.success(
@@ -487,7 +482,10 @@ export function DiagramEditor({
 }: EditingProps & {
     template: DiagramTemplate;
 }) {
-    const { scene, marks, photos, locked, open, sheet } = useDiagramEditor(template, props);
+    const { scene, marks, photos, locked, open, sheet } = useDiagramEditor(template, {
+        ...props,
+        onPhoto,
+    });
     const { rows } = scene;
     const { pending } = props;
     return (

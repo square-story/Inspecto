@@ -1,5 +1,5 @@
 import { NavUser } from "@/app/InspectorDashBoard/layout/nav-user";
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar"
 import { CalendarRange, Home, InspectionPanel, Users, Wallet } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -33,6 +33,11 @@ const items = [
 
 const AdminSidebar = () => {
     const navigate = useNavigate()
+    const { isMobile, setOpenMobile } = useSidebar();
+    function openPage(route: string) {
+        if (isMobile) setOpenMobile(false);
+        navigate(route);
+    }
     return (
         <Sidebar collapsible="icon">
             <SidebarContent>
@@ -44,7 +49,7 @@ const AdminSidebar = () => {
                                 <SidebarMenuItem key={item.title}
                                     className={location.pathname.startsWith(item.route) ? "active" : ""}
                                 >
-                                    <SidebarMenuButton tooltip={item.title} onClick={() => navigate(item.route)}>
+                                    <SidebarMenuButton tooltip={item.title} onClick={() => openPage(item.route)}>
                                         <item.icon />
                                         <span>{item.title}</span>
                                     </SidebarMenuButton>
