@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { Camera, Paperclip, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
@@ -69,6 +69,25 @@ function PartSheet({
     onCommit,
     restoreFocus,
 }: PartProps) {
+    // A phone keyboard can shrink the visual viewport without changing CSS viewport units.
+    const [sheetNode, setSheetNode] = useState<HTMLDivElement | null>(null);
+    useEffect(() => {
+        const viewport = window.visualViewport;
+        const node = sheetNode;
+        if (!viewport || !node) return;
+        const fitSheet = () => {
+            const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+            node.style.bottom = `${inset}px`;
+            node.style.maxHeight = `${Math.floor(viewport.height * 0.94)}px`;
+        };
+        fitSheet();
+        viewport.addEventListener('resize', fitSheet);
+        viewport.addEventListener('scroll', fitSheet);
+        return () => {
+            viewport.removeEventListener('resize', fitSheet);
+            viewport.removeEventListener('scroll', fitSheet);
+        };
+    }, [sheetNode]);
     const [condition, setCondition] = useState(mark?.condition);
     const [issues, setIssues] = useState<Issue[]>(mark?.issues ?? []);
     const [note, setNote] = useState(mark?.note ?? '');
@@ -100,14 +119,18 @@ function PartSheet({
             }}
         >
             <SheetContent
+                ref={setSheetNode}
                 side="bottom"
+                onInteractOutside={(event) => {
+                    if (files.length) event.preventDefault();
+                }}
                 className="mx-auto flex max-h-[94dvh] max-w-2xl flex-col gap-3 overflow-hidden rounded-t-2xl p-3 sm:p-5"
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
                     restoreFocus();
                 }}
             >
-                <SheetHeader className="pr-8 text-left">
+                <SheetHeader className="shrink-0 pr-8 text-left">
                     <SheetTitle>
                         {template.parts.find((item) => item.id === part)?.label}
                     </SheetTitle>
@@ -115,7 +138,7 @@ function PartSheet({
                         Record condition, issues and photos.
                     </SheetDescription>
                 </SheetHeader>
-                <div className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain px-1 pb-2">
+                <div className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain px-1 pb-2 [scrollbar-width:thin] [color-scheme:light] dark:[color-scheme:dark]">
                     <fieldset>
                         <legend className="mb-2 text-sm font-semibold">Condition (required)</legend>
                         <div className="grid grid-cols-2 gap-2">

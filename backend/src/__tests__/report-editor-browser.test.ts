@@ -66,6 +66,7 @@ browserTests('built report editor with stubbed API', () => {
     async function openEditor(
         hold: {
             tyreChecklist?: boolean;
+            startWithPendingChecks?: boolean;
             checklist?: ReportChecklist;
             upload?: Promise<void>;
             draft?: Promise<void>;
@@ -111,7 +112,7 @@ browserTests('built report editor with stubbed API', () => {
                 photos: [{ id: 'photo', publicId: 'test/photo', caption: 'Brake evidence' }],
             },
         };
-        if (hold.checklist && !hold.checklist.sections.some((section) => section.id === 'brakes')) {
+        if (hold.startWithPendingChecks && hold.checklist) {
             Object.assign(report.content, {
                 sections: hold.checklist.sections.map(({ id, title, items }) => ({
                     id,
@@ -323,6 +324,9 @@ browserTests('built report editor with stubbed API', () => {
         await page.goto(origin + '/admin/dashboard/inspection-types', {
             waitUntil: 'networkidle0',
         });
+        await page.tap('[data-sidebar="trigger"]');
+        await page.locator('[data-mobile="true"] button ::-p-text(Inspection Types)').click();
+        await page.waitForSelector('[data-mobile="true"]', { hidden: true });
         await click(page, 'New inspection type');
         await page.waitForSelector('#type-name');
         expect(await locked()).toBe(true);
@@ -461,7 +465,10 @@ browserTests('built report editor with stubbed API', () => {
     }, 25000);
 
     it('rates a standard section without duplicating diagram notes or bypassing limitations', async () => {
-        const { page, writes, errors } = await openEditor({ checklist: standardChecklist() });
+        const { page, writes, errors } = await openEditor({
+            checklist: standardChecklist(),
+            startWithPendingChecks: true,
+        });
         page.setDefaultTimeout(6000);
         await page.setViewport({ width: 360, height: 640, hasTouch: true, isMobile: true });
         await next(page, '#exterior-condition');
@@ -536,6 +543,24 @@ browserTests('built report editor with stubbed API', () => {
                 await page.waitForSelector('[aria-label="Remove new photo 1"]');
             };
             await open();
+            await page.focus('[role="dialog"] textarea');
+            // Simulate a keyboard that only resizes the visual viewport.
+            await page.evaluate(() => {
+                Object.defineProperty(window.visualViewport!, 'height', {
+                    value: 340,
+                    configurable: true,
+                });
+                window.visualViewport!.dispatchEvent(new Event('resize'));
+            });
+            await page.waitForFunction(() => {
+                const dialog = document.querySelector('[role="dialog"]')!;
+                const bounds = dialog.getBoundingClientRect();
+                return bounds.top >= 0 && bounds.bottom <= 341;
+            });
+            await page.evaluate(() => {
+                Reflect.deleteProperty(window.visualViewport!, 'height');
+                window.visualViewport!.dispatchEvent(new Event('resize'));
+            });
             await attach();
             await click(page, 'Cancel');
             await page.waitForSelector('[role="dialog"]', { hidden: true });
